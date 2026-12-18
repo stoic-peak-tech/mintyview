@@ -7,6 +7,87 @@ enum DoorbellConfig {
     static let camera = "camera.front_porch_doorbell"
     static let ring = "binary_sensor.front_porch_doorbell_doorbell"
     static let title = "Front Door"
+    /// Additional (normal, single-lens) cameras to show on the Cameras tab, e.g. ["camera.garage"].
+    static let extraCameras: [String] = []
+
+    /// Dual-lens doorbells send two views stacked in one frame with a dead gap between them.
+    /// These fractions (of the frame height) say where the top view ends and the bottom view starts.
+    static let dualLens = true
+    static let topFraction: CGFloat = 0.50
+    static let bottomStart: CGFloat = 0.59
+    /// Show the two views side by side (uses a landscape TV better) instead of stacked.
+    static let sideBySide = true
+    /// Width / height of the full stacked video frame.
+    static let videoAspect: CGFloat = 0.728
+}
+
+/// Front view on the left, package view on the right, both from one tall dual-lens frame.
+struct DualLensSideBySide<Content: View>: View {
+    var top: CGFloat = DoorbellConfig.topFraction
+    var bottomStart: CGFloat = DoorbellConfig.bottomStart
+    var aspect: CGFloat = DoorbellConfig.videoAspect
+    var gap: CGFloat = 28
+    var margin: CGFloat = 60
+    /// Room kept free at the top for the title and LIVE badge.
+    var headerInset: CGFloat = 120
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            // Height of the full source frame at the largest size where both halves fit.
+            let vh = min((w - 2 * margin - gap) / (2 * aspect), (h - 2 * margin - headerInset) / top)
+            let vw = aspect * vh
+            // The package view is shorter in the source, so scale it up to match the front view's height.
+            let k = top / (1 - bottomStart)
+            HStack(alignment: .center, spacing: gap) {
+                content()
+                    .frame(width: vw, height: vh)
+                    .frame(width: vw, height: vh * top, alignment: .top)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                content()
+                    .frame(width: vw * k, height: vh * k)
+                    .frame(width: vw, height: vh * top, alignment: .bottom)  // trims the sides a little
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
+            .frame(width: w, height: h - headerInset)
+            .padding(.top, headerInset)
+            .frame(width: w, height: h, alignment: .top)
+        }
+    }
+}
+
+/// Shows the top and bottom views of a dual-lens frame with the dead gap between them removed.
+/// Expects its content to be sized "fit" so the fractions line up with the frame height.
+struct DualLensCrop<Content: View>: View {
+    var top: CGFloat = DoorbellConfig.topFraction
+    var bottomStart: CGFloat = DoorbellConfig.bottomStart
+    var gap: CGFloat = 10
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let composite = h * (top + 1 - bottomStart) + gap
+            let scale = composite > 0 ? h / composite : 1
+            VStack(spacing: gap) {
+                content()
+                    .frame(width: w, height: h)
+                    .frame(width: w, height: h * top, alignment: .top)
+                    .clipped()
+                content()
+                    .frame(width: w, height: h)
+                    .frame(width: w, height: h * (1 - bottomStart), alignment: .bottom)
+                    .clipped()
+            }
+            .scaleEffect(scale)   // grow the trimmed picture back to full height
+            .frame(width: w, height: h)
+        }
+    }
 }
 
 /// Bare video layer (no AVPlayerViewController), so SwiftUI controls can sit on top and take focus.
@@ -43,13 +124,19 @@ struct LiveRequest: Identifiable {
 struct SnapshotView: View {
     let entityId: String
     var interval: Double = 5
+    /// Show the whole picture scaled to fit (instead of filling and cropping).
+    var fit = false
     @EnvironmentObject var store: HomeStore
     @State private var image: UIImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                if fit {
+                    Image(uiImage: image).resizable().scaledToFit()
+                } else {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
             } else {
                 ZStack {
                     Color.white.opacity(0.06)
@@ -76,15 +163,27 @@ struct CameraLiveView: View {
     @State private var player: AVPlayer?
     @State private var playing = false
 
+    private var crop: Bool { entityId == DoorbellConfig.camera && DoorbellConfig.dualLens }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            SnapshotView(entityId: entityId, interval: 2)
-                .ignoresSafeArea()
-            if let player {
-                PlayerView(player: player)
-                    .opacity(playing ? 1 : 0)
+            if !playing {
+                SnapshotView(entityId: entityId, interval: 2, fit: true)
                     .ignoresSafeArea()
+            }
+            if let player {
+                Group {
+                    if crop && DoorbellConfig.sideBySide {
+                        DualLensSideBySide { PlayerView(player: player) }
+                    } else if crop {
+                        DualLensCrop { PlayerView(player: player) }
+                    } else {
+                        PlayerView(player: player)
+                    }
+                }
+                .opacity(playing ? 1 : 0)
+                .ignoresSafeArea()
             }
             VStack {
                 HStack {
@@ -130,7 +229,11 @@ struct CameraLiveView: View {
 
 struct CamerasView: View {
     @EnvironmentObject var store: HomeStore
-    private let cameras = [DoorbellConfig.camera]
+    private let cameras = [DoorbellConfig.camera] + DoorbellConfig.extraCameras
+
+    private func name(for id: String) -> String {
+        id == DoorbellConfig.camera ? DoorbellConfig.title : (store.entities[id]?.name ?? id)
+    }
 
     var body: some View {
         ScrollView {
@@ -140,13 +243,13 @@ struct CamerasView: View {
                           spacing: Theme.gridSpacing) {
                     ForEach(cameras, id: \.self) { id in
                         Button {
-                            store.liveView = LiveRequest(entityId: id, title: DoorbellConfig.title)
+                            store.liveView = LiveRequest(entityId: id, title: name(for: id))
                         } label: {
                             VStack(spacing: 0) {
                                 SnapshotView(entityId: id)
                                     .frame(height: 360)
                                     .clipped()
-                                Text(DoorbellConfig.title)
+                                Text(name(for: id))
                                     .font(.callout.weight(.medium))
                                     .padding(18)
                             }
