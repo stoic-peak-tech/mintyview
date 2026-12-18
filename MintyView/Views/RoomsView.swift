@@ -116,6 +116,7 @@ struct SettingsView: View {
             if !store.userHidden.isEmpty {
                 Button("Unhide \(store.userHidden.count) devices I hid") { store.resetHidden() }
             }
+            Button("Test doorbell popup") { store.showDoorbell() }
             Button("Reconnect") { store.start() }
             Button("Sign Out", role: .destructive) { confirm = true }
         }

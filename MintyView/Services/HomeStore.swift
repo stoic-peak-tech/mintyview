@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class HomeStore: ObservableObject {
@@ -14,6 +15,8 @@ final class HomeStore: ObservableObject {
     @Published var areas: [HAArea] = []
     @Published var entityArea: [String: String] = [:]
     @Published var status: Status = .disconnected
+    /// Drives the full-screen camera cover (opened from the Cameras tab or by a doorbell ring).
+    @Published var liveView: LiveRequest?
     @Published var hasConfig: Bool = ConnectionConfig.load() != nil
     /// Disabled / hidden / diagnostic / config entities according to Home Assistant.
     @Published var hiddenEntities: Set<String> = []
@@ -155,6 +158,11 @@ final class HomeStore: ObservableObject {
     private func handleEvent(_ event: [String: Any]) {
         guard event["event_type"] as? String == "state_changed",
               let data = event["data"] as? [String: Any] else { return }
+        if data["entity_id"] as? String == DoorbellConfig.ring,
+           let new = data["new_state"] as? [String: Any], new["state"] as? String == "on",
+           (data["old_state"] as? [String: Any])?["state"] as? String != "on" {
+            showDoorbell()
+        }
         if let new = data["new_state"], !(new is NSNull), let e = decode(new) {
             entities[e.entityId] = e
         } else if let id = data["entity_id"] as? String {
@@ -211,6 +219,35 @@ final class HomeStore: ObservableObject {
 
     private static func order(_ a: HAEntity, _ b: HAEntity) -> Bool {
         a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }
+
+    // MARK: - Cameras
+
+    func showDoorbell() {
+        if liveView?.entityId == DoorbellConfig.camera { return }  // already watching it
+        liveView = LiveRequest(entityId: DoorbellConfig.camera,
+                               title: "Someone's at the \(DoorbellConfig.title)",
+                               autoDismiss: true)
+    }
+
+    /// Fetches one JPEG frame from a camera entity using the saved token.
+    func cameraSnapshot(_ entityId: String) async -> UIImage? {
+        guard let cfg = ConnectionConfig.load(),
+              let url = URL(string: cfg.baseURL.absoluteString + "/api/camera_proxy/" + entityId) else { return nil }
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 8
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return UIImage(data: data)
+    }
+
+    /// Asks Home Assistant for an HLS stream URL for a camera.
+    func streamURL(_ entityId: String) async -> URL? {
+        guard let cfg = ConnectionConfig.load() else { return nil }
+        let result = try? await socket.send(["type": "camera/stream", "entity_id": entityId, "format": "hls"])
+        guard let path = (result as? [String: Any])?["url"] as? String else { return nil }
+        return URL(string: path.hasPrefix("http") ? path : cfg.baseURL.absoluteString + path)
     }
 
     // MARK: - Actions

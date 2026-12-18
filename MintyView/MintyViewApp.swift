@@ -31,8 +31,13 @@ struct RootView: View {
             TabView {
                 DashboardView().tabItem { Label("Home", systemImage: "house.fill") }
                 RoomsView().tabItem { Label("Rooms", systemImage: "square.grid.2x2.fill") }
+                CamerasView().tabItem { Label("Cameras", systemImage: "video.fill") }
                 ScenesView().tabItem { Label("Scenes", systemImage: "sparkles") }
                 SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }
+            }
+            .fullScreenCover(item: $store.liveView) { req in
+                CameraLiveView(entityId: req.entityId, title: req.title, autoDismiss: req.autoDismiss)
+                    .environmentObject(store)
             }
         } else {
             SetupView()
