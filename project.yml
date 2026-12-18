@@ -1,0 +1,26 @@
+name: MintyView
+options:
+  bundleIdPrefix: com.stoicpeaktech
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  MintyView:
+    type: application
+    platform: tvOS
+    sources: [MintyView]
+    info:
+      path: MintyView/Info.plist
+      properties:
+        CFBundleDisplayName: Minty View
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Connects to your Home Assistant server on the local network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stoicpeaktech.mintyview
+        GENERATE_INFOPLIST_FILE: NO

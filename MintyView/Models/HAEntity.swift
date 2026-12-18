@@ -1,0 +1,106 @@
+import Foundation
+
+struct HAArea: Identifiable, Hashable {
+    let id: String
+    let name: String
+}
+
+struct HAEntity: Identifiable, Decodable, Hashable {
+    let entityId: String
+    let state: String
+    let attributes: [String: JSONValue]
+
+    enum CodingKeys: String, CodingKey {
+        case entityId = "entity_id"
+        case state, attributes
+    }
+
+    var id: String { entityId }
+    var domain: String { String(entityId.split(separator: ".").first ?? "") }
+    var name: String { attributes["friendly_name"]?.stringValue ?? entityId }
+    var deviceClass: String? { attributes["device_class"]?.stringValue }
+    var unit: String { attributes["unit_of_measurement"]?.stringValue ?? "" }
+    var isUnavailable: Bool { state == "unavailable" || state == "unknown" }
+
+    var isOn: Bool {
+        switch domain {
+        case "lock": return state == "unlocked"
+        case "cover": return state == "open" || state == "opening"
+        case "climate": return state != "off"
+        case "media_player": return state == "playing"
+        default: return state == "on"
+        }
+    }
+
+    var brightnessPercent: Int? {
+        guard let b = attributes["brightness"]?.doubleValue else { return nil }
+        return Int((b / 255.0 * 100).rounded())
+    }
+
+    var fanPercentage: Int? {
+        attributes["percentage"]?.doubleValue.map { Int($0.rounded()) }
+    }
+
+    var supportedFeatures: Int { Int(attributes["supported_features"]?.doubleValue ?? 0) }
+
+    /// Entities the app can act on.
+    var isControllable: Bool {
+        ["light", "switch", "fan", "input_boolean", "lock", "cover",
+         "climate", "scene", "script", "automation", "media_player"].contains(domain)
+    }
+
+    var isClimateSensor: Bool {
+        domain == "sensor" && ["temperature", "humidity"].contains(deviceClass ?? "")
+    }
+
+    var systemImage: String {
+        switch domain {
+        case "light": return isOn ? "lightbulb.fill" : "lightbulb"
+        case "switch": return isOn ? "power.circle.fill" : "power.circle"
+        case "fan": return "fan.fill"
+        case "input_boolean": return isOn ? "togglepower" : "togglepower"
+        case "lock": return isOn ? "lock.open.fill" : "lock.fill"
+        case "cover": return isOn ? "blinds.horizontal.open" : "blinds.horizontal.closed"
+        case "climate": return "thermometer.medium"
+        case "scene": return "sparkles"
+        case "script": return "play.rectangle.fill"
+        case "automation": return "gearshape.2.fill"
+        case "media_player": return state == "playing" ? "play.tv.fill" : "tv"
+        case "weather": return "cloud.sun.fill"
+        case "person": return "person.fill"
+        case "binary_sensor": return isOn ? "circle.fill" : "circle"
+        case "sensor":
+            switch deviceClass {
+            case "temperature": return "thermometer.medium"
+            case "humidity": return "humidity.fill"
+            case "power", "energy": return "bolt.fill"
+            case "battery": return "battery.75"
+            default: return "gauge.medium"
+            }
+        default: return "square.grid.2x2"
+        }
+    }
+
+    var stateText: String {
+        if isUnavailable { return "Unavailable" }
+        switch domain {
+        case "light":
+            if isOn, let p = brightnessPercent { return "On · \(p)%" }
+            return state.capitalized
+        case "fan":
+            if isOn, let p = fanPercentage { return "On · \(p)%" }
+            return state.capitalized
+        case "climate":
+            var parts = [state.capitalized]
+            if let t = attributes["current_temperature"]?.doubleValue { parts.append("\(Int(t.rounded()))°") }
+            if let t = attributes["temperature"]?.doubleValue { parts.append("→ \(Int(t.rounded()))°") }
+            return parts.joined(separator: " · ")
+        case "sensor":
+            return unit.isEmpty ? state : "\(state) \(unit)"
+        case "scene", "script":
+            return "Activate"
+        default:
+            return state.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+}
