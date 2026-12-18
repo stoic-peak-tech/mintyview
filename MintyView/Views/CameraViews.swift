@@ -9,6 +9,28 @@ enum DoorbellConfig {
     static let title = "Front Door"
 }
 
+/// Bare video layer (no AVPlayerViewController), so SwiftUI controls can sit on top and take focus.
+final class PlayerUIView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct PlayerView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerUIView {
+        let v = PlayerUIView()
+        v.playerLayer.player = player
+        v.playerLayer.videoGravity = .resizeAspect
+        v.isUserInteractionEnabled = false
+        return v
+    }
+
+    func updateUIView(_ v: PlayerUIView, context: Context) {
+        v.playerLayer.player = player
+    }
+}
+
 /// What the full-screen camera cover should show.
 struct LiveRequest: Identifiable {
     let id = UUID()
@@ -60,13 +82,13 @@ struct CameraLiveView: View {
             SnapshotView(entityId: entityId, interval: 2)
                 .ignoresSafeArea()
             if let player {
-                VideoPlayer(player: player)
+                PlayerView(player: player)
                     .opacity(playing ? 1 : 0)
                     .ignoresSafeArea()
             }
             VStack {
                 HStack {
-                    Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
+                    Color.clear.frame(width: 160, height: 1)  // balances the badge on the right
                     Spacer()
                     Label(title, systemImage: "bell.fill")
                         .font(.title2.weight(.medium))

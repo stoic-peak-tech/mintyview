@@ -111,10 +111,10 @@ struct SettingsView: View {
             Text("Minty View").font(.largeTitle.weight(.light))
             Text(ConnectionConfig.savedURLString).foregroundStyle(.secondary)
             Text("\(store.entities.count) entities · \(store.areas.count) rooms").foregroundStyle(.secondary)
-            Toggle("Show hidden and unavailable devices", isOn: $store.showHidden)
+            Toggle("Show offline and system devices", isOn: $store.showHidden)
                 .frame(maxWidth: 800)
             if !store.userHidden.isEmpty {
-                Button("Unhide \(store.userHidden.count) devices I hid") { store.resetHidden() }
+                Button("Show hidden devices (\(store.userHidden.count))") { store.resetHidden() }
             }
             Button("Test doorbell popup") { store.showDoorbell() }
             Button("Reconnect") { store.start() }
