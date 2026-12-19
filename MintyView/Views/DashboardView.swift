@@ -5,7 +5,7 @@ struct DashboardView: View {
     @State private var editingSensors = false
 
     var body: some View {
-        let lights = store.all(domains: ["light"])
+        let lights = store.all(domains: ["light"]).filter { !$0.isDeviceScreen }
         let lightsOn = lights.filter { $0.isOn }
         let unlocked = store.all(domains: ["lock"]).filter { $0.isOn }
         let openCovers = store.all(domains: ["cover"]).filter { $0.isOn }
@@ -17,17 +17,16 @@ struct DashboardView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 56) {
+                // Focusable (but invisible to the focus effect) so Up from the first card scrolls back
+                // to the top, which is what reveals the tab bar again.
                 header
+                    .focusable()
+                    .focusEffectDisabled()
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.gridSpacing), count: 4), spacing: Theme.gridSpacing) {
-                    Button {
-                        lightsOn.forEach { store.call("light", "turn_off", entity: $0.entityId) }
-                    } label: {
-                        SummaryTile(icon: "lightbulb.fill", title: "Lights on",
-                                    value: "\(lightsOn.count) of \(lights.count)",
-                                    footnote: lightsOn.isEmpty ? "All off" : "Select to turn all off")
-                    }
-                    .buttonStyle(.card)
+                    SummaryTile(icon: "lightbulb.fill", title: "Lights on",
+                                value: "\(lightsOn.count) of \(lights.count)",
+                                footnote: lightsOn.isEmpty ? "All off" : "")
 
                     SummaryTile(icon: unlocked.isEmpty ? "lock.fill" : "lock.open.fill", title: "Locks",
                                 value: unlocked.isEmpty ? "All locked" : "\(unlocked.count) unlocked",
@@ -89,9 +88,15 @@ struct DashboardView: View {
                     EntityGrid(entities: players)
                 }
 
-                if !lightsOn.isEmpty {
-                    section("Lights On")
-                    EntityGrid(entities: Array(lightsOn.prefix(12)))
+                let fansOn = store.all(domains: ["fan"]).filter { $0.isOn }
+                let onNow = lightsOn + fansOn
+                if !onNow.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        section("Lights and Fans Currently On")
+                        Text("Select one to turn it off. It will disappear from this list.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    EntityGrid(entities: Array(onNow.prefix(12)))
                 }
             }
             .padding(60)

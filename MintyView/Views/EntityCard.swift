@@ -116,15 +116,30 @@ struct EntityCard: View {
     }
 }
 
+/// A grid of cards, four across. Built from plain rows (not a lazy grid) so every card exists
+/// right away and the tvOS focus engine can always move to it.
 struct EntityGrid: View {
     let entities: [HAEntity]
     var showArea = false
     var pick: PickKind? = nil
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.gridSpacing), count: 4)
+    private let columnCount = 4
+
+    private var rows: [[HAEntity]] {
+        stride(from: 0, to: entities.count, by: columnCount).map {
+            Array(entities[$0..<min($0 + columnCount, entities.count)])
+        }
+    }
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: Theme.gridSpacing) {
-            ForEach(entities) { EntityCard(entity: $0, showArea: showArea, pick: pick) }
+        VStack(spacing: Theme.gridSpacing) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: Theme.gridSpacing) {
+                    ForEach(row) { EntityCard(entity: $0, showArea: showArea, pick: pick) }
+                    ForEach(0..<(columnCount - row.count), id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, minHeight: 1)
+                    }
+                }
+            }
         }
     }
 }

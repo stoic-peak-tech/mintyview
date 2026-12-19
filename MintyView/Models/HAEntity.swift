@@ -26,6 +26,12 @@ struct HAEntity: Identifiable, Decodable, Hashable {
         return state == "unknown" && !["scene", "script", "button", "input_button"].contains(domain)
     }
 
+    /// Tablet screens, voice-assistant LED rings and similar gadgets that Home Assistant files under "light".
+    /// They are left out of the Home tab's light counts and "turn all off", but still appear in their rooms.
+    var isDeviceScreen: Bool {
+        domain == "light" && ["_screen", "_led_ring", "_led"].contains { entityId.hasSuffix($0) }
+    }
+
     var isOn: Bool {
         switch domain {
         case "lock": return state == "unlocked"
