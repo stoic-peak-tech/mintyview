@@ -1,0 +1,21 @@
+#!/bin/sh
+# Blocks a commit if gitleaks finds a secret (such as a Home Assistant token) in the staged changes.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is not installed (brew install gitleaks). Skipping secret scan." >&2
+  exit 0
+fi
+
+# Newer gitleaks uses "git --staged"; older versions use "protect --staged".
+if gitleaks git --help >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner --verbose
+else
+  gitleaks protect --staged --redact --verbose
+fi
+status=$?
+
+if [ $status -ne 0 ]; then
+  echo "" >&2
+  echo "pre-commit: possible secret found in staged changes. Commit blocked." >&2
+  echo "Remove it and revoke the token if it was real. To bypass for a false positive: git commit --no-verify" >&2
+fi
+exit $status
