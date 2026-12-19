@@ -255,6 +255,7 @@ struct CameraLiveView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var playing = false
+    @State private var streamFailed = false
 
     private var crop: Bool { entityId == DoorbellConfig.camera && DoorbellConfig.dualLens }
 
@@ -294,6 +295,17 @@ struct CameraLiveView: View {
                 }
                 .padding(40)
                 Spacer()
+                if !playing {
+                    HStack(spacing: 14) {
+                        if !streamFailed { ProgressView() }
+                        Text(streamFailed ? "Live view unavailable. Showing snapshots." : "Starting live view…")
+                            .font(.callout)
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 16)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, 50)
+                }
             }
         }
         .onExitCommand { dismiss() }
@@ -303,7 +315,7 @@ struct CameraLiveView: View {
             dismiss()
         }
         .task {
-            guard let url = await store.streamURL(entityId) else { return }
+            guard let url = await store.streamURL(entityId) else { streamFailed = true; return }
             let p = AVPlayer(url: url)
             player = p
             p.play()
@@ -326,7 +338,10 @@ struct CamerasView: View {
 
     /// Every camera Home Assistant reports, with the doorbell first.
     private var cameras: [HAEntity] {
-        let all = store.entities.values.filter { $0.domain == "camera" && store.visible($0) }
+        let all = store.entities.values.filter {
+            $0.domain == "camera" && store.visible($0)
+                && (store.showHidden || !$0.isScreenshotCamera || $0.entityId == DoorbellConfig.camera)
+        }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         guard let door = DoorbellConfig.camera else { return all }
         return all.filter { $0.entityId == door } + all.filter { $0.entityId != door }
@@ -362,6 +377,11 @@ struct CamerasView: View {
                             }
                         }
                         .buttonStyle(.card)
+                        .contextMenu {
+                            if cam.entityId != DoorbellConfig.camera {
+                                Button("Hide this camera") { store.hide(cam) }
+                            }
+                        }
                     }
                 }
             }

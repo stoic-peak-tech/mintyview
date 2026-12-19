@@ -32,6 +32,11 @@ struct HAEntity: Identifiable, Decodable, Hashable {
         domain == "light" && ["_screen", "_led_ring", "_led"].contains { entityId.hasSuffix($0) }
     }
 
+    /// Tablet screen captures (for example from Kiosk Satellite) that Home Assistant files under "camera".
+    var isScreenshotCamera: Bool {
+        domain == "camera" && (entityId + " " + name).lowercased().contains("screenshot")
+    }
+
     var isOn: Bool {
         switch domain {
         case "lock": return state == "unlocked"

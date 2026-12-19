@@ -78,7 +78,7 @@ actor HAWebSocket {
             pending[id] = cont
             Task {
                 do { try await t.send(.string(text)) }
-                catch { await self.fail(id, error) }
+                catch { self.fail(id, error) }
             }
         }
     }

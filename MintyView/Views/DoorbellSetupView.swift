@@ -33,18 +33,42 @@ struct DoorbellSetupSheet: View {
         return hints.contains { text.contains($0) }
     }
 
+    /// Sensors from the same device as the chosen camera, found by the camera's name (for example
+    /// camera.front_porch_doorbell -> binary_sensor.front_porch_doorbell_motion).
+    private var related: [HAEntity] {
+        guard let camera, let slug = camera.split(separator: ".").last.map(String.init), slug.count > 3 else { return [] }
+        return sensors.filter { $0.entityId.contains(slug) }
+    }
+
+    /// Short lists by default: related sensors, or else keyword matches. Offline sensors are left out unless chosen.
+    private func choices(hints: [String], selected: (String) -> Bool) -> [HAEntity] {
+        let base: [HAEntity]
+        if showAll {
+            base = sensors
+        } else {
+            let near = related.filter { matches($0, hints) }
+            base = near.isEmpty ? sensors.filter { matches($0, hints) } : near
+        }
+        return base.filter { !$0.isUnavailable || selected($0.entityId) || showAll }
+            + sensors.filter { selected($0.entityId) && !base.contains($0) }
+    }
+
     private var ringChoices: [HAEntity] {
-        sensors.filter { showAll || matches($0, Self.ringHints) || $0.entityId == ring }
+        choices(hints: Self.ringHints) { $0 == ring }
     }
 
     private var eventChoices: [HAEntity] {
-        sensors.filter { showAll || matches($0, Self.hints) || events.contains($0.entityId) }
+        choices(hints: Self.hints) { events.contains($0) }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 36) {
                 Text("Doorbell").font(.title.weight(.light))
+                HStack(spacing: 40) {
+                    Button("Save") { save() }
+                    Button("Cancel") { dismiss() }
+                }
                 Text("Choose your doorbell from Home Assistant. Everything here is optional. Other cameras always show on the Cameras tab.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -67,7 +91,7 @@ struct DoorbellSetupSheet: View {
                     ForEach(ringChoices) { s in
                         row(s.name, s.entityId, ring == s.entityId) { ring = s.entityId }
                     }
-                    if ringChoices.isEmpty { Text("No matching sensors. Turn on \"Show all sensors\" below.").foregroundStyle(.secondary) }
+                    if ringChoices.isEmpty { Text("No matching sensors. Turn on \"Show all sensors\" to see every one.").foregroundStyle(.secondary) }
                     if ring != nil { row("None", nil, false) { ring = nil } }
                 }
 
@@ -77,7 +101,7 @@ struct DoorbellSetupSheet: View {
                             if events.contains(s.entityId) { events.remove(s.entityId) } else { events.insert(s.entityId) }
                         }
                     }
-                    if eventChoices.isEmpty { Text("No matching sensors. Turn on \"Show all sensors\" below.").foregroundStyle(.secondary) }
+                    if eventChoices.isEmpty { Text("No matching sensors. Turn on \"Show all sensors\" to see every one.").foregroundStyle(.secondary) }
                     Toggle("Show all sensors", isOn: $showAll).frame(maxWidth: 700)
                 }
 
