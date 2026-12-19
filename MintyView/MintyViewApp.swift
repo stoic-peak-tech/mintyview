@@ -29,11 +29,11 @@ struct RootView: View {
     var body: some View {
         if store.hasConfig {
             TabView {
-                DashboardView().tabItem { Label("Home", systemImage: "house.fill") }
-                RoomsView().tabItem { Label("Rooms", systemImage: "square.grid.2x2.fill") }
-                CamerasView().tabItem { Label("Cameras", systemImage: "video.fill") }
-                ScenesView().tabItem { Label("Scenes", systemImage: "sparkles") }
-                SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                DashboardView().mintyBackdrop().tabItem { Label("Home", systemImage: "house.fill") }
+                RoomsView().mintyBackdrop().tabItem { Label("Rooms", systemImage: "square.grid.2x2.fill") }
+                CamerasView().mintyBackdrop().tabItem { Label("Cameras", systemImage: "video.fill") }
+                ScenesView().mintyBackdrop().tabItem { Label("Scenes", systemImage: "sparkles") }
+                SettingsView().mintyBackdrop().tabItem { Label("Settings", systemImage: "gearshape.fill") }
             }
             .overlay(alignment: .topTrailing) {
                 if let b = store.banner {
