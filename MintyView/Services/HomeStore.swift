@@ -36,6 +36,14 @@ final class HomeStore: ObservableObject {
         didSet { UserDefaults.standard.set(showHidden, forKey: "showHidden") }
     }
 
+    /// Corner banner for motion / package events; cleared automatically.
+    @Published var banner: Banner?
+    @Published var bannersEnabled: Bool = (UserDefaults.standard.object(forKey: "bannersEnabled") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(bannersEnabled, forKey: "bannersEnabled") }
+    }
+    private var bannerTask: Task<Void, Never>?
+    private var lastBanner: [String: Date] = [:]
+
     private let socket = HAWebSocket()
     private var runTask: Task<Void, Never>?
 
@@ -163,6 +171,11 @@ final class HomeStore: ObservableObject {
            (data["old_state"] as? [String: Any])?["state"] as? String != "on" {
             showDoorbell()
         }
+        if let id = data["entity_id"] as? String, let ev = DoorbellConfig.events[id],
+           let new = data["new_state"] as? [String: Any], new["state"] as? String == "on",
+           (data["old_state"] as? [String: Any])?["state"] as? String != "on" {
+            postBanner(key: id, event: ev)
+        }
         if let new = data["new_state"], !(new is NSNull), let e = decode(new) {
             entities[e.entityId] = e
         } else if let id = data["entity_id"] as? String {
@@ -222,6 +235,29 @@ final class HomeStore: ObservableObject {
     }
 
     // MARK: - Cameras
+
+    private func postBanner(key: String, event: DoorbellEvent) {
+        guard bannersEnabled, liveView == nil else { return }
+        if event.cooldown > 0, let last = lastBanner[key], Date().timeIntervalSince(last) < event.cooldown { return }
+        lastBanner[key] = Date()
+        show(Banner(icon: event.icon, title: event.title,
+                    detail: Date.now.formatted(date: .omitted, time: .shortened)))
+    }
+
+    func show(_ b: Banner) {
+        bannerTask?.cancel()
+        banner = b
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.banner = nil
+        }
+    }
+
+    func testBanner() {
+        show(Banner(icon: "shippingbox.fill", title: "Package delivered",
+                    detail: Date.now.formatted(date: .omitted, time: .shortened)))
+    }
 
     func showDoorbell() {
         if liveView?.entityId == DoorbellConfig.camera { return }  // already watching it

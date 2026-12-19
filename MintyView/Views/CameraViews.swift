@@ -3,7 +3,30 @@ import AVKit
 import UIKit
 
 /// Entities for the Eufy doorbell. Change these if your entity IDs differ.
+/// A small, non-blocking notice shown in the corner of the screen.
+struct Banner: Identifiable, Equatable {
+    let id = UUID()
+    let icon: String
+    let title: String
+    let detail: String
+}
+
+struct DoorbellEvent {
+    let icon: String
+    let title: String
+    /// Minimum seconds between banners of this kind, so a busy sensor doesn't spam the screen.
+    let cooldown: TimeInterval
+}
+
 enum DoorbellConfig {
+    /// Sensors that raise a corner banner when they turn on (the ring itself opens the full popup).
+    static let events: [String: DoorbellEvent] = [
+        "binary_sensor.front_porch_doorbell_person": DoorbellEvent(icon: "person.fill", title: "Person at the Front Door", cooldown: 30),
+        "binary_sensor.front_porch_doorbell_motion": DoorbellEvent(icon: "figure.walk.motion", title: "Motion at the Front Door", cooldown: 120),
+        "binary_sensor.front_porch_doorbell_package_delivered": DoorbellEvent(icon: "shippingbox.fill", title: "Package delivered", cooldown: 0),
+        "binary_sensor.front_porch_doorbell_package_taken": DoorbellEvent(icon: "shippingbox", title: "Package picked up", cooldown: 0),
+    ]
+
     static let camera = "camera.front_porch_doorbell"
     static let ring = "binary_sensor.front_porch_doorbell_doorbell"
     static let title = "Front Door"
@@ -91,6 +114,27 @@ struct DualLensCrop<Content: View>: View {
 }
 
 /// Bare video layer (no AVPlayerViewController), so SwiftUI controls can sit on top and take focus.
+struct BannerView: View {
+    let banner: Banner
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Image(systemName: banner.icon)
+                .font(.title2)
+                .foregroundStyle(Theme.mint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(banner.title).font(.headline)
+                Text(banner.detail).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Theme.mint.opacity(0.4), lineWidth: 1))
+        .shadow(radius: 20)
+    }
+}
+
 final class PlayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }

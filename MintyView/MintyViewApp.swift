@@ -35,6 +35,16 @@ struct RootView: View {
                 ScenesView().tabItem { Label("Scenes", systemImage: "sparkles") }
                 SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }
             }
+            .overlay(alignment: .topTrailing) {
+                if let b = store.banner {
+                    BannerView(banner: b)
+                        .padding(.top, 50)
+                        .padding(.trailing, 60)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(.easeInOut(duration: 0.35), value: store.banner)
             .fullScreenCover(item: $store.liveView) { req in
                 CameraLiveView(entityId: req.entityId, title: req.title, autoDismiss: req.autoDismiss)
                     .environmentObject(store)

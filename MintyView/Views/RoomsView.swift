@@ -126,7 +126,10 @@ struct SettingsView: View {
             if !store.userHidden.isEmpty {
                 Button("Show hidden devices (\(store.userHidden.count))") { store.resetHidden() }
             }
+            Toggle("Doorbell motion and package banners", isOn: $store.bannersEnabled)
+                .frame(maxWidth: 800)
             Button("Test doorbell popup") { store.showDoorbell() }
+            Button("Test event banner") { store.testBanner() }
             Button("Reconnect") { store.start() }
             Button("Sign Out", role: .destructive) { confirm = true }
         }
