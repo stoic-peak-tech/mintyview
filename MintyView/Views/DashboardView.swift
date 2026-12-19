@@ -45,11 +45,17 @@ struct DashboardView: View {
                 let allFavs = store.favoriteEntities()
                 let sceneFavs = allFavs.filter { ["scene", "script"].contains($0.domain) }
                     .sorted { $0.name < $1.name }
-                let favs = allFavs.filter { !["scene", "script"].contains($0.domain) }
+                let favs = allFavs.filter { !["scene", "script", "climate"].contains($0.domain) }
+                let thermostats = store.all(domains: ["climate"])
 
                 if !sceneFavs.isEmpty {
                     section("Scenes")
                     EntityGrid(entities: sceneFavs)
+                }
+
+                if !thermostats.isEmpty {
+                    section("Thermostats")
+                    EntityGrid(entities: thermostats, showArea: true)
                 }
 
                 if !favs.isEmpty {

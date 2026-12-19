@@ -31,22 +31,7 @@ struct DetailView: View {
         case "light":
             lightControls(e)
         case "climate":
-            VStack(spacing: 28) {
-                HStack(spacing: 40) {
-                    Button("Cooler −") { adjustTemp(e, delta: -1) }
-                    Button("Warmer +") { adjustTemp(e, delta: 1) }
-                }
-                let modes = e.attributes["hvac_modes"]?.stringArray ?? []
-                if !modes.isEmpty {
-                    HStack(spacing: 24) {
-                        ForEach(modes, id: \.self) { m in
-                            Button(m.capitalized) {
-                                store.call("climate", "set_hvac_mode", entity: e.entityId, data: ["hvac_mode": m])
-                            }
-                        }
-                    }
-                }
-            }
+            ThermostatControls(entityId: e.entityId)
         case "cover":
             HStack(spacing: 40) {
                 Button("Open") { store.call("cover", "open_cover", entity: e.entityId) }
@@ -169,7 +154,9 @@ struct DetailView: View {
             return ["percentage", "percentage_step", "preset_modes", "oscillating", "direction"]
         case "climate":
             return ["hvac_modes", "temperature", "target_temp_step", "min_temp", "max_temp",
-                    "target_temp_high", "target_temp_low", "preset_modes"]
+                    "target_temp_high", "target_temp_low", "preset_modes", "preset_mode",
+                    "fan_modes", "fan_mode", "hvac_action", "current_temperature",
+                    "current_humidity", "temperature_unit", "min_humidity", "max_humidity"]
         case "media_player":
             return ["source_list", "sound_mode_list", "media_content_type", "app_id"]
         default:
@@ -210,10 +197,159 @@ struct DetailView: View {
         }
         .frame(maxWidth: 800)
     }
+}
 
-    private func adjustTemp(_ e: HAEntity, delta: Double) {
-        let current = e.attributes["temperature"]?.doubleValue
-            ?? e.attributes["current_temperature"]?.doubleValue ?? 70
-        store.call("climate", "set_temperature", entity: e.entityId, data: ["temperature": current + delta])
+
+/// Full thermostat panel: current temperature, target (single or heat/cool range), mode, fan and presets.
+struct ThermostatControls: View {
+    let entityId: String
+    @EnvironmentObject var store: HomeStore
+
+    @State private var localTarget: Double?
+    @State private var localLow: Double?
+    @State private var localHigh: Double?
+    @State private var editing = false
+    @State private var pending: Task<Void, Never>?
+
+    var body: some View {
+        if let e = store.entities[entityId] { panel(e) }
+    }
+
+    private func num(_ e: HAEntity, _ key: String) -> Double? { e.attributes[key]?.doubleValue }
+
+    private func list(_ e: HAEntity, _ key: String) -> [String] { e.attributes[key]?.stringArray ?? [] }
+
+    private func pretty(_ s: String) -> String {
+        switch s {
+        case "heat_cool": return "Heat/Cool"
+        default: return s.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    @ViewBuilder
+    private func panel(_ e: HAEntity) -> some View {
+        let isRange = num(e, "target_temp_low") != nil && num(e, "target_temp_high") != nil
+        let low = localLow ?? num(e, "target_temp_low")
+        let high = localHigh ?? num(e, "target_temp_high")
+        let single = localTarget ?? num(e, "temperature")
+        let step = num(e, "target_temp_step") ?? 1
+        let action = e.attributes["hvac_action"]?.stringValue ?? e.state
+
+        VStack(spacing: 36) {
+            HStack(spacing: 50) {
+                if let cur = num(e, "current_temperature") {
+                    Text("\(Int(cur.rounded()))°")
+                        .font(.system(size: 110, weight: .ultraLight))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(action == "off" ? "Off" : pretty(action == "heating" ? "Heating" : action == "cooling" ? "Cooling" : action))
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(action == "heating" ? Theme.warm : action == "cooling" ? Theme.mint : .secondary)
+                    if let h = num(e, "current_humidity") {
+                        Text("Humidity \(Int(h.rounded()))%").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if e.state != "off" {
+                if isRange, let low, let high {
+                    VStack(spacing: 20) {
+                        stepper("Heat to", value: low) { rangeChange(e, lowDelta: -step, highDelta: 0) }
+                            plus: { rangeChange(e, lowDelta: step, highDelta: 0) }
+                        stepper("Cool to", value: high) { rangeChange(e, lowDelta: 0, highDelta: -step) }
+                            plus: { rangeChange(e, lowDelta: 0, highDelta: step) }
+                    }
+                } else if let single {
+                    stepper("Set to", value: single) { singleChange(e, delta: -step) }
+                        plus: { singleChange(e, delta: step) }
+                }
+            }
+
+            choiceRow("Mode", options: list(e, "hvac_modes"), current: e.state) { m in
+                store.call("climate", "set_hvac_mode", entity: e.entityId, data: ["hvac_mode": m])
+            }
+            choiceRow("Fan", options: list(e, "fan_modes"), current: e.attributes["fan_mode"]?.stringValue) { m in
+                store.call("climate", "set_fan_mode", entity: e.entityId, data: ["fan_mode": m])
+            }
+            choiceRow("Preset", options: list(e, "preset_modes"), current: e.attributes["preset_mode"]?.stringValue) { m in
+                store.call("climate", "set_preset_mode", entity: e.entityId, data: ["preset_mode": m])
+            }
+        }
+    }
+
+    private func stepper(_ title: String, value: Double,
+                         minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
+        HStack(spacing: 30) {
+            Text(title).font(.title3).foregroundStyle(.secondary).frame(width: 200, alignment: .trailing)
+            Button(action: minus) { Image(systemName: "minus").frame(width: 50) }
+            Text("\(Int(value.rounded()))°").font(.largeTitle.weight(.light)).frame(width: 150)
+            Button(action: plus) { Image(systemName: "plus").frame(width: 50) }
+        }
+    }
+
+    @ViewBuilder
+    private func choiceRow(_ title: String, options: [String], current: String?,
+                           pick: @escaping (String) -> Void) -> some View {
+        if options.count > 1 {
+            VStack(spacing: 14) {
+                Text(title).font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: 20) {
+                    ForEach(options, id: \.self) { o in
+                        Button { pick(o) } label: {
+                            if o.lowercased() == current?.lowercased() {
+                                Label(pretty(o), systemImage: "checkmark")
+                            } else {
+                                Text(pretty(o))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Editing targets
+
+    private func bounds(_ e: HAEntity) -> ClosedRange<Double> {
+        (num(e, "min_temp") ?? 40)...(num(e, "max_temp") ?? 95)
+    }
+
+    private func singleChange(_ e: HAEntity, delta: Double) {
+        let current = localTarget ?? num(e, "temperature") ?? num(e, "current_temperature") ?? 70
+        let r = bounds(e)
+        localTarget = min(max(current + delta, r.lowerBound), r.upperBound)
+        schedule(e, range: false)
+    }
+
+    private func rangeChange(_ e: HAEntity, lowDelta: Double, highDelta: Double) {
+        guard let curLow = localLow ?? num(e, "target_temp_low"),
+              let curHigh = localHigh ?? num(e, "target_temp_high") else { return }
+        let r = bounds(e)
+        let lo = min(max(curLow + lowDelta, r.lowerBound), r.upperBound)
+        let hi = min(max(curHigh + highDelta, r.lowerBound), r.upperBound)
+        guard hi - lo >= 2 else { return }   // keep a small gap between heat and cool targets
+        localLow = lo
+        localHigh = hi
+        schedule(e, range: true)
+    }
+
+    /// Sends the new target shortly after the last press so repeated presses don't flood Home Assistant.
+    private func schedule(_ e: HAEntity, range: Bool) {
+        editing = true
+        pending?.cancel()
+        pending = Task {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            editing = false
+            if range, let lo = localLow, let hi = localHigh {
+                store.call("climate", "set_temperature", entity: e.entityId,
+                           data: ["target_temp_low": lo, "target_temp_high": hi])
+            } else if let t = localTarget {
+                store.call("climate", "set_temperature", entity: e.entityId, data: ["temperature": t])
+            }
+            // Drop the local values once Home Assistant has had time to report the change.
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            if !editing { localTarget = nil; localLow = nil; localHigh = nil }
+        }
     }
 }

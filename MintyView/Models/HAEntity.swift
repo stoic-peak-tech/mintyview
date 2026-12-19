@@ -95,9 +95,14 @@ struct HAEntity: Identifiable, Decodable, Hashable {
             if isOn, let p = fanPercentage { return "On · \(p)%" }
             return state.capitalized
         case "climate":
-            var parts = [state.capitalized]
+            var parts = [state == "heat_cool" ? "Heat/Cool" : state.replacingOccurrences(of: "_", with: " ").capitalized]
             if let t = attributes["current_temperature"]?.doubleValue { parts.append("\(Int(t.rounded()))°") }
-            if let t = attributes["temperature"]?.doubleValue { parts.append("→ \(Int(t.rounded()))°") }
+            if let t = attributes["temperature"]?.doubleValue {
+                parts.append("→ \(Int(t.rounded()))°")
+            } else if let lo = attributes["target_temp_low"]?.doubleValue,
+                      let hi = attributes["target_temp_high"]?.doubleValue {
+                parts.append("→ \(Int(lo.rounded()))–\(Int(hi.rounded()))°")
+            }
             return parts.joined(separator: " · ")
         case "sensor":
             return unit.isEmpty ? state : "\(state) \(unit)"
