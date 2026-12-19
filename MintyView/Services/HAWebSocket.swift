@@ -12,7 +12,7 @@ actor HAWebSocket {
         var errorDescription: String? {
             switch self {
             case .badURL: return "Invalid Home Assistant URL."
-            case .authFailed(let m): return "Authentication failed: \(m)"
+            case .authFailed(let m): return "Home Assistant rejected the access token (\(m)). Create a new long-lived token in your HA profile and enter it again."
             case .closed: return "Connection closed."
             case .server(let m): return m
             case .timeout: return "Timed out connecting."

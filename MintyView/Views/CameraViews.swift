@@ -2,7 +2,6 @@ import SwiftUI
 import AVKit
 import UIKit
 
-/// Entities for the Eufy doorbell. Change these if your entity IDs differ.
 /// A small, non-blocking notice shown in the corner of the screen.
 struct Banner: Identifiable, Equatable {
     let id = UUID()
@@ -16,30 +15,80 @@ struct DoorbellEvent {
     let title: String
     /// Minimum seconds between banners of this kind, so a busy sensor doesn't spam the screen.
     let cooldown: TimeInterval
+
+    /// Picks an icon, title and quiet period from the sensor's entity id.
+    static func guess(for entityId: String) -> DoorbellEvent {
+        let id = entityId.lowercased()
+        let name = DoorbellConfig.title
+        if id.contains("package") && (id.contains("taken") || id.contains("pick") || id.contains("removed")) {
+            return DoorbellEvent(icon: "shippingbox", title: "Package picked up", cooldown: 0)
+        }
+        if id.contains("package") || id.contains("parcel") {
+            return DoorbellEvent(icon: "shippingbox.fill", title: "Package delivered", cooldown: 0)
+        }
+        if id.contains("person") || id.contains("human") {
+            return DoorbellEvent(icon: "person.fill", title: "Person at the \(name)", cooldown: 30)
+        }
+        if id.contains("motion") {
+            return DoorbellEvent(icon: "figure.walk.motion", title: "Motion at the \(name)", cooldown: 120)
+        }
+        if id.contains("pet") || id.contains("animal") {
+            return DoorbellEvent(icon: "pawprint.fill", title: "Animal at the \(name)", cooldown: 120)
+        }
+        return DoorbellEvent(icon: "bell.fill", title: "Activity at the \(name)", cooldown: 60)
+    }
 }
 
+/// The doorbell and camera choices, saved on this Apple TV. Nothing is set until the person picks them in
+/// Settings > Doorbell (the Cameras tab offers the same setup the first time).
 enum DoorbellConfig {
-    /// Sensors that raise a corner banner when they turn on (the ring itself opens the full popup).
-    static let events: [String: DoorbellEvent] = [
-        "binary_sensor.front_porch_doorbell_person": DoorbellEvent(icon: "person.fill", title: "Person at the Front Door", cooldown: 30),
-        "binary_sensor.front_porch_doorbell_motion": DoorbellEvent(icon: "figure.walk.motion", title: "Motion at the Front Door", cooldown: 120),
-        "binary_sensor.front_porch_doorbell_package_delivered": DoorbellEvent(icon: "shippingbox.fill", title: "Package delivered", cooldown: 0),
-        "binary_sensor.front_porch_doorbell_package_taken": DoorbellEvent(icon: "shippingbox", title: "Package picked up", cooldown: 0),
-    ]
+    private static let d = UserDefaults.standard
 
-    static let camera = "camera.front_porch_doorbell"
-    static let ring = "binary_sensor.front_porch_doorbell_doorbell"
-    static let title = "Front Door"
-    /// Additional (normal, single-lens) cameras to show on the Cameras tab, e.g. ["camera.garage"].
-    static let extraCameras: [String] = []
-
+    /// The doorbell's camera entity, or nil until chosen.
+    static var camera: String? {
+        get { d.string(forKey: "dbCamera") }
+        set { set(newValue, "dbCamera") }
+    }
+    /// Sensor that turns on when the button is pressed (opens the full popup).
+    static var ring: String? {
+        get { d.string(forKey: "dbRing") }
+        set { set(newValue, "dbRing") }
+    }
+    /// Sensors that raise a corner banner when they turn on.
+    static var eventSensors: [String] {
+        get { d.stringArray(forKey: "dbEvents") ?? [] }
+        set { d.set(newValue, forKey: "dbEvents") }
+    }
+    static var title: String {
+        get { d.string(forKey: "dbTitle") ?? "Front Door" }
+        set { d.set(newValue.trimmingCharacters(in: .whitespaces).isEmpty ? "Front Door" : newValue, forKey: "dbTitle") }
+    }
     /// Dual-lens doorbells send two views stacked in one frame with a dead gap between them.
-    /// These fractions (of the frame height) say where the top view ends and the bottom view starts.
-    static let dualLens = true
+    static var dualLens: Bool {
+        get { d.bool(forKey: "dbDual") }
+        set { d.set(newValue, forKey: "dbDual") }
+    }
+    /// Show the two views side by side (uses a landscape TV better) instead of stacked.
+    static var sideBySide: Bool {
+        get { (d.object(forKey: "dbSide") as? Bool) ?? true }
+        set { d.set(newValue, forKey: "dbSide") }
+    }
+    static var isConfigured: Bool { camera != nil }
+
+    private static func set(_ value: String?, _ key: String) {
+        if let value { d.set(value, forKey: key) } else { d.removeObject(forKey: key) }
+    }
+
+    /// Banner settings for each chosen event sensor. The icon, title and quiet period come from the sensor's name.
+    static var events: [String: DoorbellEvent] {
+        var out: [String: DoorbellEvent] = [:]
+        for id in eventSensors { out[id] = DoorbellEvent.guess(for: id) }
+        return out
+    }
+
+    /// Where the top view ends and the bottom view starts, as fractions of the frame height.
     static let topFraction: CGFloat = 0.50
     static let bottomStart: CGFloat = 0.59
-    /// Show the two views side by side (uses a landscape TV better) instead of stacked.
-    static let sideBySide = true
     /// Width / height of the full stacked video frame.
     static let videoAspect: CGFloat = 0.728
 }
@@ -273,27 +322,41 @@ struct CameraLiveView: View {
 
 struct CamerasView: View {
     @EnvironmentObject var store: HomeStore
-    private let cameras = [DoorbellConfig.camera] + DoorbellConfig.extraCameras
+    @State private var settingUp = false
 
-    private func name(for id: String) -> String {
-        id == DoorbellConfig.camera ? DoorbellConfig.title : (store.entities[id]?.name ?? id)
+    /// Every camera Home Assistant reports, with the doorbell first.
+    private var cameras: [HAEntity] {
+        let all = store.entities.values.filter { $0.domain == "camera" && store.visible($0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        guard let door = DoorbellConfig.camera else { return all }
+        return all.filter { $0.entityId == door } + all.filter { $0.entityId != door }
+    }
+
+    private func name(for e: HAEntity) -> String {
+        e.entityId == DoorbellConfig.camera ? DoorbellConfig.title : e.name
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 SectionTitle("Cameras")
+                if !DoorbellConfig.isConfigured && !cameras.isEmpty {
+                    Button("Set up your doorbell (optional)") { settingUp = true }
+                }
+                if cameras.isEmpty {
+                    Text("No cameras found in Home Assistant.").foregroundStyle(.secondary)
+                }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.gridSpacing), count: 2),
                           spacing: Theme.gridSpacing) {
-                    ForEach(cameras, id: \.self) { id in
+                    ForEach(cameras) { cam in
                         Button {
-                            store.liveView = LiveRequest(entityId: id, title: name(for: id))
+                            store.liveView = LiveRequest(entityId: cam.entityId, title: name(for: cam))
                         } label: {
                             VStack(spacing: 0) {
-                                SnapshotView(entityId: id)
+                                SnapshotView(entityId: cam.entityId)
                                     .frame(height: 360)
                                     .clipped()
-                                Text(name(for: id))
+                                Text(name(for: cam))
                                     .font(.callout.weight(.medium))
                                     .padding(18)
                             }
@@ -304,5 +367,6 @@ struct CamerasView: View {
             }
             .padding(60)
         }
+        .sheet(isPresented: $settingUp) { DoorbellSetupSheet() }
     }
 }

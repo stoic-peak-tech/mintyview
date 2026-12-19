@@ -116,7 +116,9 @@ struct SettingsView: View {
     @EnvironmentObject var store: HomeStore
     @State private var confirm = false
     @State private var editingAway = false
+    @State private var editingHome = false
     @AppStorage("forceAway") private var forceAway = false
+    @State private var settingUpDoorbell = false
 
     var body: some View {
         ScrollView {
@@ -124,6 +126,7 @@ struct SettingsView: View {
                 header
 
                 group("Connection") {
+                    Button("Change server address") { editingHome = true }
                     Button(ConnectionConfig.savedAwayURLString.isEmpty ? "Set away address" : "Change away address") {
                         editingAway = true
                     }
@@ -144,6 +147,9 @@ struct SettingsView: View {
                 }
 
                 group("Doorbell") {
+                    Button(DoorbellConfig.isConfigured ? "Change doorbell and cameras" : "Set up doorbell") {
+                        settingUpDoorbell = true
+                    }
                     Toggle("Doorbell motion and package banners", isOn: $store.bannersEnabled)
                         .frame(maxWidth: 800)
                     HStack(spacing: 30) {
@@ -161,6 +167,12 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $editingAway) {
             AwayAddressSheet { store.start() }
+        }
+        .sheet(isPresented: $editingHome) {
+            ServerAddressSheet { store.start() }
+        }
+        .sheet(isPresented: $settingUpDoorbell) {
+            DoorbellSetupSheet()
         }
         .confirmationDialog("Remove saved connection?", isPresented: $confirm) {
             Button("Sign Out", role: .destructive) { store.signOut() }
@@ -183,9 +195,21 @@ struct SettingsView: View {
             }
             Text("\(store.entities.count) entities · \(store.areas.count) rooms")
                 .font(.footnote).foregroundStyle(.secondary)
+            Text(Self.buildInfo).font(.caption).foregroundStyle(.tertiary)
         }
         .focusable()
         .focusEffectDisabled()
+    }
+
+    /// Version and the time this build was made, so it's easy to tell which build is running.
+    private static var buildInfo: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        var built = ""
+        if let url = Bundle.main.executableURL,
+           let date = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date {
+            built = " · built " + date.formatted(date: .abbreviated, time: .shortened)
+        }
+        return "Version \(v)\(built)"
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -237,7 +261,9 @@ struct AwayAddressSheet: View {
             if let error { Text(error).foregroundStyle(.red) }
             HStack(spacing: 40) {
                 Button("Save") {
-                    if ConnectionConfig.setAway(text) {
+                    if let problem = ConnectionConfig.addressError(text) {
+                        error = problem
+                    } else if ConnectionConfig.setAway(text) {
                         onSaved()
                         dismiss()
                     } else {
@@ -264,5 +290,66 @@ struct AwayAddressSheet: View {
             pairing.start()
         }
         .onDisappear { pairing.stop() }
+    }
+}
+
+/// Changes the home address without signing out. The saved token is reused and the new address is tested first.
+struct ServerAddressSheet: View {
+    var onSaved: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ConnectionConfig.savedURLString
+    @State private var error: String?
+    @State private var testing = false
+
+    var body: some View {
+        VStack(spacing: 28) {
+            Text("Server address").font(.title.weight(.light))
+            Text("The address Minty View uses at home, for example homeassistant.local:8123 or 192.168.1.10:8123. Your access token stays as it is.")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("homeassistant.local:8123", text: $text)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            AddressSuggestions(text: $text)
+            if let error {
+                Text(error).foregroundStyle(.red).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(testing ? "Testing connection…" : "Test and save") { Task { await save(force: false) } }
+                .disabled(testing)
+            if error != nil {
+                Button("Save anyway") { Task { await save(force: true) } }.disabled(testing)
+            }
+            Button("Cancel", role: .cancel) { dismiss() }
+        }
+        .padding(60)
+    }
+
+    private func save(force: Bool) async {
+        error = nil
+        guard let cfg = ConnectionConfig.load() else {
+            error = "No saved token. Sign out and set up again."
+            return
+        }
+        if let problem = ConnectionConfig.addressError(text) {
+            error = problem
+            return
+        }
+        guard let cleaned = ConnectionConfig.normalize(text), let url = URL(string: cleaned) else {
+            error = "That address isn't valid."
+            return
+        }
+        if !force {
+            testing = true
+            let failure = await ConnectionTest.run(urls: [url], token: cfg.token)
+            testing = false
+            if let failure {
+                error = failure
+                return
+            }
+        }
+        _ = ConnectionConfig.setHome(cleaned)
+        onSaved()
+        dismiss()
     }
 }
