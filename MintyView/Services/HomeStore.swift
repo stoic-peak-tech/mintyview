@@ -53,6 +53,7 @@ final class HomeStore: ObservableObject {
 
     func start() {
         runTask?.cancel()
+        ConnectionConfig.purgeTokenLikeAddresses()
         guard let cfg = ConnectionConfig.load() else {
             hasConfig = false
             return
@@ -86,7 +87,7 @@ final class HomeStore: ObservableObject {
                 status = .failed(e.localizedDescription)
                 if case .authFailed = e { return }  // don't hammer HA with a bad token
             } catch {
-                status = .failed(error.localizedDescription)
+                status = .failed(ConnectionError.describe(error, url: cfg.baseURL))
             }
             if Task.isCancelled { return }
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -98,7 +99,7 @@ final class HomeStore: ObservableObject {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
 
         // Try the home address first, then the away address if there is one.
-        var lastError: Error = HAWebSocket.WSError.badURL
+        var failures: [String] = []
         var connectedVia: URL?
         for url in cfg.candidates {
             do {
@@ -114,12 +115,12 @@ final class HomeStore: ObservableObject {
                 break
             } catch let e as HAWebSocket.WSError {
                 if case .authFailed = e { throw e }  // the token is wrong everywhere; stop here
-                lastError = e
+                failures.append(ConnectionError.describe(e, url: url))
             } catch {
-                lastError = error
+                failures.append(ConnectionError.describe(error, url: url))
             }
         }
-        guard let connectedVia else { throw lastError }
+        guard let connectedVia else { throw HAWebSocket.WSError.server(failures.joined(separator: "\n")) }
         activeBaseURL = connectedVia
         detectAwayAddressIfNeeded(cfg, connectedVia: connectedVia)
 

@@ -7,7 +7,8 @@ import Darwin
 final class PairingServer: ObservableObject {
     @Published private(set) var address: String?
     @Published private(set) var pin: String = PairingServer.makePIN()
-    var onCredentials: ((String, String, String) -> Void)?
+    /// Called with (address, token, away address). Tests and saves the details; returns a message if they don't work, or nil on success.
+    var onCredentials: (@MainActor (String, String, String) async -> String?)?
     /// When true the page only asks for the away address (used from Settings, where the token is already saved).
     var awayOnly = false
     var onAway: ((String) -> Void)?
@@ -121,6 +122,15 @@ final class PairingServer: ObservableObject {
             }
             return
         }
+        if let problem = ConnectionConfig.addressError(away) ?? (awayOnly ? nil : ConnectionConfig.addressError(url))
+                        ?? (awayOnly ? nil : ConnectionConfig.tokenError(token)) {
+            send(Self.page(message: Self.esc(problem), awayOnly: awayOnly,
+                           prefill: awayOnly ? [:] : ["url": ConnectionConfig.looksLikeToken(url) ? "" : url,
+                                                      "away": ConnectionConfig.looksLikeToken(away) ? "" : away,
+                                                      "token": token]),
+                 status: "400 Bad Request", on: conn)
+            return
+        }
         if awayOnly {
             guard !away.isEmpty else {
                 send(Self.page(message: "Enter the away address.", awayOnly: true), status: "400 Bad Request", on: conn)
@@ -134,9 +144,29 @@ final class PairingServer: ObservableObject {
             send(Self.page(message: "Enter both the address and the token.", awayOnly: false), status: "400 Bad Request", on: conn)
             return
         }
-        send(Self.page(message: "Sent! Minty View is connecting. You can close this page.", done: true, awayOnly: false),
-             status: "200 OK", on: conn)
-        onCredentials?(url, token, away)
+        // Test the details first, so a typo is shown here, on the page, instead of leaving the TV on a dead dashboard.
+        Task { @MainActor in
+            let problem = await self.onCredentials?(url, token, away)
+            if let problem {
+                let shown = Self.esc(problem).replacingOccurrences(of: "\n", with: "<br>")
+                self.send(Self.page(message: shown, awayOnly: false,
+                                    prefill: ["url": url, "away": away, "token": token]),
+                          status: "200 OK", on: conn)
+            } else {
+                self.send(Self.page(message: "Connected! Minty View is loading your home. You can close this page.",
+                                    done: true, awayOnly: false),
+                          status: "200 OK", on: conn)
+            }
+        }
+    }
+
+    /// Escapes text for safe use inside HTML.
+    private static func esc(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;")
+         .replacingOccurrences(of: "<", with: "&lt;")
+         .replacingOccurrences(of: ">", with: "&gt;")
+         .replacingOccurrences(of: "\"", with: "&quot;")
+         .replacingOccurrences(of: "'", with: "&#39;")
     }
 
     private func send(_ html: String, status: String, on conn: NWConnection) {
@@ -144,7 +174,11 @@ final class PairingServer: ObservableObject {
         conn.send(content: Data((head + html).utf8), completion: .contentProcessed { _ in conn.cancel() })
     }
 
-    private static func page(message: String?, done: Bool = false, awayOnly: Bool = false) -> String {
+    private static func page(message: String?, done: Bool = false, awayOnly: Bool = false,
+                              prefill: [String: String] = [:]) -> String {
+        let fu = esc(prefill["url"] ?? "")
+        let fa = esc(prefill["away"] ?? "")
+        let ft = esc(prefill["token"] ?? "")
         let note = message.map { "<p class=\"note\">\($0)</p>" } ?? ""
         let awayForm = """
         <form method="POST">
@@ -158,11 +192,15 @@ final class PairingServer: ObservableObject {
         let form = done ? "" : awayOnly ? awayForm : """
         <form method="POST">
           <label>Home Assistant address</label>
-          <input name="url" placeholder="https://ha.example.com or http://192.168.1.10:8123" autocapitalize="off" autocorrect="off">
+          <input name="url" list="ha-addresses" inputmode="url" value="\(fu)" placeholder="homeassistant.local or 192.168.1.10:8123" autocapitalize="off" autocorrect="off">
+          <datalist id="ha-addresses">
+            <option value="homeassistant.local">
+            <option value="homeassistant.local:8123">
+          </datalist>
           <label>Away address (optional, for when you travel, e.g. your Nabu Casa https address)</label>
-          <input name="away" placeholder="https://xxxx.ui.nabu.casa" autocapitalize="off" autocorrect="off">
+          <input name="away" value="\(fa)" placeholder="https://xxxx.ui.nabu.casa" autocapitalize="off" autocorrect="off">
           <label>Long-lived access token</label>
-          <textarea name="token" rows="6" autocapitalize="off" autocorrect="off"></textarea>
+          <textarea name="token" rows="6" autocapitalize="off" autocorrect="off">\(ft)</textarea>
           <label>PIN shown on your TV</label>
           <input name="pin" inputmode="numeric" maxlength="5">
           <button type="submit">Connect</button>
