@@ -7,15 +7,26 @@ import Darwin
 final class PairingServer: ObservableObject {
     @Published private(set) var address: String?
     @Published private(set) var pin: String = PairingServer.makePIN()
-    var onCredentials: ((String, String) -> Void)?
+    var onCredentials: ((String, String, String) -> Void)?
+    /// When true the page only asks for the away address (used from Settings, where the token is already saved).
+    var awayOnly = false
+    var onAway: ((String) -> Void)?
 
     private var listener: NWListener?
+    private var failedAttempts = 0
+    private var expiry: DispatchWorkItem?
+    private static let maxFailedAttempts = 5
+    private static let lifetime: TimeInterval = 600   // a new PIN every 10 minutes
 
-    private static func makePIN() -> String { String(format: "%04d", Int.random(in: 0...9999)) }
+    private static func makePIN() -> String { String(format: "%05d", Int.random(in: 0...99999)) }
 
     func start() {
         stop()
         pin = Self.makePIN()
+        failedAttempts = 0
+        let item = DispatchWorkItem { [weak self] in self?.start() }
+        expiry = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lifetime, execute: item)
         guard let l = try? NWListener(using: .tcp) else { return }
         l.stateUpdateHandler = { [weak self, weak l] state in
             guard case .ready = state, let port = l?.port?.rawValue else { return }
@@ -29,6 +40,8 @@ final class PairingServer: ObservableObject {
     }
 
     func stop() {
+        expiry?.cancel()
+        expiry = nil
         listener?.cancel()
         listener = nil
         address = nil
@@ -78,27 +91,52 @@ final class PairingServer: ObservableObject {
 
     private func respond(to req: Request, on conn: NWConnection) {
         guard req.method == "POST" else {
-            send(Self.page(message: nil), status: "200 OK", on: conn)
+            send(Self.page(message: nil, awayOnly: awayOnly), status: "200 OK", on: conn)
             return
         }
-        var comps = URLComponents()
-        comps.query = req.body.replacingOccurrences(of: "+", with: " ")
+        // Form body is application/x-www-form-urlencoded: "+" is a space, %XX is a byte.
+        func decode(_ s: Substring) -> String {
+            let plain = String(s).replacingOccurrences(of: "+", with: " ")
+            return plain.removingPercentEncoding ?? plain
+        }
         var fields: [String: String] = [:]
-        for item in comps.queryItems ?? [] { fields[item.name] = item.value ?? "" }
+        for pair in req.body.split(separator: "&") {
+            let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard let key = kv.first else { continue }
+            fields[decode(key)] = kv.count > 1 ? decode(kv[1]) : ""
+        }
 
         let url = (fields["url"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let token = (fields["token"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let away = (fields["away"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard fields["pin"] == pin else {
-            send(Self.page(message: "Wrong PIN. Check the number on your TV."), status: "403 Forbidden", on: conn)
+            failedAttempts += 1
+            if failedAttempts >= Self.maxFailedAttempts {
+                // Too many guesses: refuse and switch to a fresh PIN.
+                send(Self.page(message: "Too many wrong PINs. A new PIN is now shown on your TV.", awayOnly: awayOnly),
+                     status: "429 Too Many Requests", on: conn)
+                DispatchQueue.main.async { [weak self] in self?.start() }
+            } else {
+                send(Self.page(message: "Wrong PIN. Check the number on your TV.", awayOnly: awayOnly), status: "403 Forbidden", on: conn)
+            }
+            return
+        }
+        if awayOnly {
+            guard !away.isEmpty else {
+                send(Self.page(message: "Enter the away address.", awayOnly: true), status: "400 Bad Request", on: conn)
+                return
+            }
+            send(Self.page(message: "Sent! You can close this page.", done: true, awayOnly: true), status: "200 OK", on: conn)
+            onAway?(away)
             return
         }
         guard !url.isEmpty, !token.isEmpty else {
-            send(Self.page(message: "Enter both the address and the token."), status: "400 Bad Request", on: conn)
+            send(Self.page(message: "Enter both the address and the token.", awayOnly: false), status: "400 Bad Request", on: conn)
             return
         }
-        send(Self.page(message: "Sent! Minty View is connecting. You can close this page.", done: true),
+        send(Self.page(message: "Sent! Minty View is connecting. You can close this page.", done: true, awayOnly: false),
              status: "200 OK", on: conn)
-        onCredentials?(url, token)
+        onCredentials?(url, token, away)
     }
 
     private func send(_ html: String, status: String, on conn: NWConnection) {
@@ -106,16 +144,27 @@ final class PairingServer: ObservableObject {
         conn.send(content: Data((head + html).utf8), completion: .contentProcessed { _ in conn.cancel() })
     }
 
-    private static func page(message: String?, done: Bool = false) -> String {
+    private static func page(message: String?, done: Bool = false, awayOnly: Bool = false) -> String {
         let note = message.map { "<p class=\"note\">\($0)</p>" } ?? ""
-        let form = done ? "" : """
+        let awayForm = """
+        <form method="POST">
+          <label>Away address (for when you travel, e.g. your Nabu Casa https address)</label>
+          <input name="away" placeholder="https://xxxx.ui.nabu.casa" autocapitalize="off" autocorrect="off">
+          <label>PIN shown on your TV</label>
+          <input name="pin" inputmode="numeric" maxlength="5">
+          <button type="submit">Save</button>
+        </form>
+        """
+        let form = done ? "" : awayOnly ? awayForm : """
         <form method="POST">
           <label>Home Assistant address</label>
           <input name="url" placeholder="https://ha.example.com or http://192.168.1.10:8123" autocapitalize="off" autocorrect="off">
+          <label>Away address (optional, for when you travel, e.g. your Nabu Casa https address)</label>
+          <input name="away" placeholder="https://xxxx.ui.nabu.casa" autocapitalize="off" autocorrect="off">
           <label>Long-lived access token</label>
           <textarea name="token" rows="6" autocapitalize="off" autocorrect="off"></textarea>
           <label>PIN shown on your TV</label>
-          <input name="pin" inputmode="numeric" maxlength="4">
+          <input name="pin" inputmode="numeric" maxlength="5">
           <button type="submit">Connect</button>
         </form>
         """

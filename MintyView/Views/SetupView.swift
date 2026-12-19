@@ -7,6 +7,7 @@ struct SetupView: View {
     @StateObject private var pairing = PairingServer()
     @State private var url = ConnectionConfig.savedURLString
     @State private var token = ""
+    @State private var away = ConnectionConfig.savedAwayURLString
     @State private var error: String?
 
     var body: some View {
@@ -22,8 +23,8 @@ struct SetupView: View {
         }
         .padding(60)
         .onAppear {
-            pairing.onCredentials = { u, t in
-                if ConnectionConfig.save(urlString: u, token: t) { store.start() }
+            pairing.onCredentials = { u, t, a in
+                if ConnectionConfig.save(urlString: u, token: t, awayURLString: a) { store.start() }
             }
             pairing.start()
         }
@@ -59,6 +60,9 @@ struct SetupView: View {
             TextField("Server address (homeassistant.local:8123)", text: $url)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+            TextField("Away address, optional (https://xxxx.ui.nabu.casa)", text: $away)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
             SecureField("Long-lived access token", text: $token)
 
             if let error { Text(error).foregroundStyle(.red) }
@@ -68,18 +72,18 @@ struct SetupView: View {
                     error = "Enter both an address and a token."
                     return
                 }
-                if ConnectionConfig.save(urlString: url, token: token) {
+                if ConnectionConfig.save(urlString: url, token: token, awayURLString: away) {
                     token = ""
                     store.start()
                 } else {
-                    error = "That address isn't valid."
+                    error = "One of the addresses isn't valid."
                 }
             }
         }
         .frame(width: 700)
     }
 
-    private static func qrImage(_ s: String) -> UIImage? {
+    static func qrImage(_ s: String) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(s.utf8)
         guard let out = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),

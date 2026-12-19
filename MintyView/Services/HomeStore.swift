@@ -18,6 +18,8 @@ final class HomeStore: ObservableObject {
     /// Drives the full-screen camera cover (opened from the Cameras tab or by a doorbell ring).
     @Published var liveView: LiveRequest?
     @Published var hasConfig: Bool = ConnectionConfig.load() != nil
+    /// The address the app is currently connected through (home or away).
+    @Published private(set) var activeBaseURL: URL?
     /// Disabled / hidden / diagnostic / config entities according to Home Assistant.
     @Published var hiddenEntities: Set<String> = []
     /// Entities the user hid from Minty View.
@@ -94,14 +96,32 @@ final class HomeStore: ObservableObject {
     private func connectOnce(_ cfg: ConnectionConfig) async throws {
         await socket.disconnect()  // drop any previous connection
         let (stream, continuation) = AsyncStream<Void>.makeStream()
-        try await socket.connect(
-            baseURL: cfg.baseURL,
-            token: cfg.token,
-            onEvent: { [weak self] event in
-                Task { @MainActor in self?.handleEvent(event) }
-            },
-            onClose: { continuation.finish() }
-        )
+
+        // Try the home address first, then the away address if there is one.
+        var lastError: Error = HAWebSocket.WSError.badURL
+        var connectedVia: URL?
+        for url in cfg.candidates {
+            do {
+                try await socket.connect(
+                    baseURL: url,
+                    token: cfg.token,
+                    onEvent: { [weak self] event in
+                        Task { @MainActor in self?.handleEvent(event) }
+                    },
+                    onClose: { continuation.finish() }
+                )
+                connectedVia = url
+                break
+            } catch let e as HAWebSocket.WSError {
+                if case .authFailed = e { throw e }  // the token is wrong everywhere; stop here
+                lastError = e
+            } catch {
+                lastError = error
+            }
+        }
+        guard let connectedVia else { throw lastError }
+        activeBaseURL = connectedVia
+        detectAwayAddressIfNeeded(cfg, connectedVia: connectedVia)
 
         _ = try await socket.send(["type": "subscribe_events", "event_type": "state_changed"])
         try await loadStates()
@@ -110,6 +130,18 @@ final class HomeStore: ObservableObject {
 
         for await _ in stream {}  // returns when the socket closes
         status = .disconnected
+        activeBaseURL = nil
+    }
+
+    /// If no away address is saved yet, ask Home Assistant for its Nabu Casa remote address and save it,
+    /// so it never has to be typed on the TV. Needs an admin token; failures are ignored.
+    private func detectAwayAddressIfNeeded(_ cfg: ConnectionConfig, connectedVia: URL) {
+        guard cfg.awayURL == nil, connectedVia == cfg.baseURL else { return }
+        Task {
+            guard let result = try? await socket.send(["type": "cloud/status"]) as? [String: Any],
+                  let domain = result["remote_domain"] as? String, !domain.isEmpty else { return }
+            if ConnectionConfig.setAway("https://" + domain) { objectWillChange.send() }
+        }
     }
 
     // MARK: - Loading
@@ -269,7 +301,7 @@ final class HomeStore: ObservableObject {
     /// Fetches one JPEG frame from a camera entity using the saved token.
     func cameraSnapshot(_ entityId: String) async -> UIImage? {
         guard let cfg = ConnectionConfig.load(),
-              let url = URL(string: cfg.baseURL.absoluteString + "/api/camera_proxy/" + entityId) else { return nil }
+              let url = URL(string: (activeBaseURL ?? cfg.baseURL).absoluteString + "/api/camera_proxy/" + entityId) else { return nil }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(cfg.token)", forHTTPHeaderField: "Authorization")
         req.timeoutInterval = 8
@@ -283,7 +315,7 @@ final class HomeStore: ObservableObject {
         guard let cfg = ConnectionConfig.load() else { return nil }
         let result = try? await socket.send(["type": "camera/stream", "entity_id": entityId, "format": "hls"])
         guard let path = (result as? [String: Any])?["url"] as? String else { return nil }
-        return URL(string: path.hasPrefix("http") ? path : cfg.baseURL.absoluteString + path)
+        return URL(string: path.hasPrefix("http") ? path : (activeBaseURL ?? cfg.baseURL).absoluteString + path)
     }
 
     // MARK: - Actions

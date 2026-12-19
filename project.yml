@@ -19,7 +19,6 @@ targets:
         NSLocalNetworkUsageDescription: Connects to your Home Assistant server on the local network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-          NSAllowsArbitraryLoads: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.stoicpeaktech.mintyview

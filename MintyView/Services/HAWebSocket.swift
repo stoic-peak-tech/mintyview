@@ -7,6 +7,7 @@ actor HAWebSocket {
         case authFailed(String)
         case closed
         case server(String)
+        case timeout
 
         var errorDescription: String? {
             switch self {
@@ -14,6 +15,7 @@ actor HAWebSocket {
             case .authFailed(let m): return "Authentication failed: \(m)"
             case .closed: return "Connection closed."
             case .server(let m): return m
+            case .timeout: return "Timed out connecting."
             }
         }
     }
@@ -39,12 +41,17 @@ actor HAWebSocket {
         task = t
         t.resume()
 
-        _ = try await receiveJSON(t)  // auth_required
-        try await t.send(.string(Self.encode(["type": "auth", "access_token": token])))
-        let reply = try await receiveJSON(t)
-        guard reply["type"] as? String == "auth_ok" else {
-            t.cancel(with: .normalClosure, reason: nil)
-            throw WSError.authFailed(reply["message"] as? String ?? "Invalid token")
+        do {
+            _ = try await receiveJSON(t, timeout: 8)  // auth_required
+            try await t.send(.string(Self.encode(["type": "auth", "access_token": token])))
+            let reply = try await receiveJSON(t, timeout: 8)
+            guard reply["type"] as? String == "auth_ok" else {
+                throw WSError.authFailed(reply["message"] as? String ?? "Invalid token")
+            }
+        } catch {
+            t.cancel(with: .goingAway, reason: nil)
+            if task === t { task = nil }
+            throw error
         }
 
         self.onEvent = onEvent
@@ -82,6 +89,21 @@ actor HAWebSocket {
         guard let d = try? JSONSerialization.data(withJSONObject: obj),
               let s = String(data: d, encoding: .utf8) else { return "{}" }
         return s
+    }
+
+    /// Like `receiveJSON`, but gives up after `timeout` seconds so an unreachable address fails quickly.
+    private func receiveJSON(_ t: URLSessionWebSocketTask, timeout: TimeInterval) async throws -> [String: Any] {
+        try await withThrowingTaskGroup(of: [String: Any].self) { group in
+            group.addTask { try await self.receiveJSON(t) }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                t.cancel(with: .goingAway, reason: nil)
+                throw WSError.timeout
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { throw WSError.timeout }
+            return first
+        }
     }
 
     private func receiveJSON(_ t: URLSessionWebSocketTask) async throws -> [String: Any] {
