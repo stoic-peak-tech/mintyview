@@ -186,11 +186,13 @@ struct SettingsView: View {
         VStack(spacing: 10) {
             Text("Minty View").font(.largeTitle.weight(.light))
             Text(ConnectionConfig.savedURLString).foregroundStyle(.secondary)
-            if let away = URL(string: ConnectionConfig.savedAwayURLString), let host = away.host {
-                Text("Away address: \(host)").font(.footnote).foregroundStyle(.secondary)
+            // The away address is never shown in full, so screenshots of Settings don't give it away.
+            let awayHost = URL(string: ConnectionConfig.savedAwayURLString)?.host
+            if awayHost != nil {
+                Text("Away address: set").font(.footnote).foregroundStyle(.secondary)
             }
             if let active = store.activeBaseURL {
-                Text("Connected via \(active.host ?? active.absoluteString)")
+                Text("Connected via \(active.host == awayHost ? "away address" : (active.host ?? active.absoluteString))")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Text("\(store.entities.count) entities · \(store.areas.count) rooms")
