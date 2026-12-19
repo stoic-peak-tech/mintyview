@@ -2,6 +2,15 @@
 
 SwiftUI tvOS app (tvOS 17+). Controls devices and shows a status dashboard over the Home Assistant WebSocket API (live updates, no polling).
 
+## Features
+- **Home:** favorites, scenes and scripts you pick, thermostats, climate and sensors, media players, and a "Lights and Fans Currently On" list (select one to turn it off).
+- **Rooms:** devices grouped by HA area. Long-press a card for details.
+- **Cameras:** live view, including a side-by-side view for dual-lens cameras such as the Eufy doorbell.
+- **Doorbell popup and banners:** a popup with live video on a ring, and small banners for person, motion, package delivered and package taken events.
+- **Scenes:** run any HA scene or script, and star the ones you want on Home. Scenes you create in HA show up automatically.
+- **Thermostats:** current temperature, target or heat/cool range, mode, fan and preset.
+- **Away address:** falls back to a second (https) address when home can't be reached, for travel.
+
 ## Build
 1. `brew install xcodegen`
 2. `cd MintyView && xcodegen generate && open MintyView.xcodeproj`
@@ -9,19 +18,25 @@ SwiftUI tvOS app (tvOS 17+). Controls devices and shows a status dashboard over 
 4. Run on the Apple TV simulator, or your Apple TV (pair it via Window > Devices and Simulators).
 
 ## First launch
-Enter your HA URL (e.g. `http://homeassistant.local:8123`) and a long-lived access token (HA profile > Security). Use an admin user so room (area) grouping loads. The token is stored in the tvOS Keychain.
-Tip: typing the token with the remote is slow; on tvOS you can enter text from a nearby iPhone via the keyboard prompt.
+Enter your HA URL (e.g. `http://homeassistant.local:8123`) and a long-lived access token (HA profile > Security), or use the pairing screen below so you don't have to type them. Use an admin user so room (area) grouping loads. The token is stored in the tvOS Keychain.
 
 ## Layout
-- `Services/HAWebSocket.swift` — auth, request/response, event stream
-- `Services/HomeStore.swift` — state, areas, reconnect, service calls
-- `Views/` — Dashboard, Rooms, Scenes, Settings, entity cards, detail sheet
+- `Services/HAWebSocket.swift` — auth, request/response, event stream, handshake timeout
+- `Services/HomeStore.swift` — state, areas, reconnect and away-address fallback, service calls, doorbell events and banners
+- `Services/Keychain.swift` — token and address storage, URL cleanup and validation
+- `Services/PairingServer.swift` — local web page, QR code and PIN for entering the address and token from a phone
+- `Models/` — entity model and JSON helpers
+- `Views/` — Dashboard, Rooms, Scenes, Settings, Cameras (doorbell popup and banners), entity cards, detail sheet and thermostat panel
+- `project.yml` — XcodeGen project definition. Run `xcodegen generate` after adding files or editing it.
 
 ## Controls
-Select a card to toggle (locks ask before unlocking). Long-press a card for details (brightness, thermostat, cover, media controls).
+Select a card to toggle (locks ask before unlocking; scenes and scripts run). Long-press a card for details (brightness, thermostat, cover, media controls). Settings has the show-hidden-devices options, doorbell banner toggle with test buttons, and away address.
+
+## Customizing the doorbell
+`DoorbellConfig` in `Views/CameraViews.swift` holds the camera entity, the ring sensor, any extra cameras, and the event sensors that trigger banners. Change the entity ids there to match your setup.
 
 ## Ideas for next
-Cameras (HLS), doorbell popup, favorites, remote-friendly color/temperature pickers, Top Shelf extension.
+Remote-friendly color/temperature pickers, Top Shelf extension, app icon and artwork.
 
 ## Entering the token without typing
 - **Pairing screen (any device):** on first launch the TV shows a QR code, an address and a 5-digit PIN. Open it on your phone or Mac, paste the HA address and token, enter the PIN. Needs the Apple TV and phone on the same network; allow the local-network prompt.
