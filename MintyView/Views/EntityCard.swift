@@ -9,6 +9,7 @@ struct EntityCard: View {
     @EnvironmentObject var store: HomeStore
     @State private var showDetail = false
     @State private var confirmUnlock = false
+    @State private var justRan = false
 
     var body: some View {
         Button(action: primary) {
@@ -26,9 +27,15 @@ struct EntityCard: View {
                     .font(.callout.weight(.medium))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                Text(entity.stateText)
-                    .font(.footnote)
-                    .foregroundStyle(entity.isOn ? tint : .secondary)
+                if justRan {
+                    Label("Activated", systemImage: "checkmark")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.mint)
+                } else {
+                    Text(entity.stateText)
+                        .font(.footnote)
+                        .foregroundStyle(entity.isOn ? tint : .secondary)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 190)
             .padding(16)
@@ -96,6 +103,13 @@ struct EntityCard: View {
             showDetail = true
         case "lock":
             if entity.isOn { store.toggle(entity) } else { confirmUnlock = true }
+        case "scene", "script":
+            store.toggle(entity)
+            justRan = true
+            Task {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                justRan = false
+            }
         default:
             store.toggle(entity)
         }

@@ -79,19 +79,29 @@ struct RoomDetailView: View {
 
 struct ScenesView: View {
     @EnvironmentObject var store: HomeStore
+    @State private var picking = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
-                let scenes = store.all(domains: ["scene"])
-                let scripts = store.all(domains: ["script"])
+                let scenes = store.all(domains: ["scene"]).sorted { $0.name < $1.name }
+                let scripts = store.all(domains: ["script"]).sorted { $0.name < $1.name }
+                if !scenes.isEmpty || !scripts.isEmpty {
+                    VStack(alignment: .leading, spacing: 20) {
+                        SectionTitle("Scenes")
+                        Button(picking ? "Done" : "Choose for Home") { picking.toggle() }
+                        if picking {
+                            Text("Select the scenes and scripts you want on the Home screen.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 if !scenes.isEmpty {
-                    SectionTitle("Scenes")
-                    EntityGrid(entities: scenes)
+                    EntityGrid(entities: scenes, pick: picking ? .favorite : nil)
                 }
                 if !scripts.isEmpty {
                     SectionTitle("Scripts")
-                    EntityGrid(entities: scripts)
+                    EntityGrid(entities: scripts, pick: picking ? .favorite : nil)
                 }
                 if scenes.isEmpty && scripts.isEmpty {
                     Text("No scenes or scripts found.").foregroundStyle(.secondary)

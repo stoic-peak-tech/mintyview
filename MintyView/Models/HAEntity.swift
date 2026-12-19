@@ -20,7 +20,11 @@ struct HAEntity: Identifiable, Decodable, Hashable {
     var name: String { attributes["friendly_name"]?.stringValue ?? entityId }
     var deviceClass: String? { attributes["device_class"]?.stringValue }
     var unit: String { attributes["unit_of_measurement"]?.stringValue ?? "" }
-    var isUnavailable: Bool { state == "unavailable" || state == "unknown" }
+    /// Scenes and scripts report "unknown" until they have been run, so that is a normal state for them.
+    var isUnavailable: Bool {
+        if state == "unavailable" { return true }
+        return state == "unknown" && !["scene", "script", "button", "input_button"].contains(domain)
+    }
 
     var isOn: Bool {
         switch domain {

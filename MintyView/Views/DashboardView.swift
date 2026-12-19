@@ -42,12 +42,21 @@ struct DashboardView: View {
                                 footnote: "")
                 }
 
-                let favs = store.favoriteEntities()
+                let allFavs = store.favoriteEntities()
+                let sceneFavs = allFavs.filter { ["scene", "script"].contains($0.domain) }
+                    .sorted { $0.name < $1.name }
+                let favs = allFavs.filter { !["scene", "script"].contains($0.domain) }
+
+                if !sceneFavs.isEmpty {
+                    section("Scenes")
+                    EntityGrid(entities: sceneFavs)
+                }
+
                 if !favs.isEmpty {
                     section("Favorites")
                     EntityGrid(entities: favs, showArea: true)
-                } else {
-                    Text("Tip: open a room and select Favorites to put devices here.")
+                } else if sceneFavs.isEmpty {
+                    Text("Tip: open a room and select Favorites to put devices here. Pick scenes on the Scenes tab.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
 
