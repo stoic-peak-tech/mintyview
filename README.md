@@ -8,6 +8,14 @@ Minty View puts the parts of your home you use most on the big screen: lights, s
 
 *Independent project. Not affiliated with or endorsed by Home Assistant or Nabu Casa.*
 
+## Why Minty View
+- **Nothing to set up in Home Assistant.** No helper groups, naming rules or reloads. Your rooms come from Home Assistant's own areas, and your lights, fans, scenes, thermostats and cameras are found automatically.
+- **Pair from your phone.** Scan the QR code on the TV, paste your address and token on your phone, and enter the PIN. No typing on the TV remote.
+- **Built for the big screen.** A calm dark layout made for the Siri Remote and a living-room distance.
+- **Doorbell aware.** A live popup when the doorbell rings, banners for people, motion and packages, and a side-by-side view for dual-lens doorbells.
+- **Works away from home.** An optional second address takes over when your home address can't be reached.
+- **Private.** The token stays in the tvOS Keychain. No ads, no analytics, no account.
+
 ## Features
 - **Home:** favorites, scenes and scripts you pick, thermostats, climate and sensors, media players, and a "Lights and Fans Currently On" list (select one to turn it off).
 - **Rooms:** devices grouped by HA area. Long-press a card for details.
