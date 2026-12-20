@@ -219,13 +219,23 @@ struct SnapshotView: View {
     var interval: Double = 5
     /// Show the whole picture scaled to fit (instead of filling and cropping).
     var fit = false
+    /// For a tall dual-lens frame: keep only this top fraction (the front view), shown whole.
+    var topFraction: CGFloat? = nil
     @EnvironmentObject var store: HomeStore
     @State private var image: UIImage?
 
+    private var shown: UIImage? {
+        guard let image else { return nil }
+        guard let f = topFraction, let cg = image.cgImage else { return image }
+        let rect = CGRect(x: 0, y: 0, width: CGFloat(cg.width), height: (CGFloat(cg.height) * f).rounded())
+        guard let part = cg.cropping(to: rect) else { return image }
+        return UIImage(cgImage: part, scale: image.scale, orientation: image.imageOrientation)
+    }
+
     var body: some View {
         Group {
-            if let image {
-                if fit {
+            if let image = shown {
+                if fit || topFraction != nil {
                     Image(uiImage: image).resizable().scaledToFit()
                 } else {
                     Image(uiImage: image).resizable().scaledToFill()
@@ -368,8 +378,12 @@ struct CamerasView: View {
                             store.liveView = LiveRequest(entityId: cam.entityId, title: name(for: cam))
                         } label: {
                             VStack(spacing: 0) {
-                                SnapshotView(entityId: cam.entityId)
+                                SnapshotView(entityId: cam.entityId,
+                                             topFraction: cam.entityId == DoorbellConfig.camera && DoorbellConfig.dualLens
+                                                ? DoorbellConfig.topFraction : nil)
+                                    .frame(maxWidth: .infinity)
                                     .frame(height: 360)
+                                    .background(Color.black.opacity(0.35))
                                     .clipped()
                                 Text(name(for: cam))
                                     .font(.callout.weight(.medium))

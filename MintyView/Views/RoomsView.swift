@@ -12,7 +12,7 @@ struct RoomsView: View {
                         HStack {
                             Text(area.name)
                             Spacer()
-                            Text("\(items.count) devices").foregroundStyle(.secondary)
+                            Text(deviceCount(items.count)).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -22,7 +22,7 @@ struct RoomsView: View {
                         HStack {
                             Text("Other")
                             Spacer()
-                            Text("\(other.count) devices").foregroundStyle(.secondary)
+                            Text(deviceCount(other.count)).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -355,3 +355,6 @@ struct ServerAddressSheet: View {
         dismiss()
     }
 }
+
+/// "1 device", "2 devices".
+func deviceCount(_ n: Int) -> String { n == 1 ? "1 device" : "\(n) devices" }

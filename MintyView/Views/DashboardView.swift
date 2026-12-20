@@ -113,7 +113,7 @@ struct DashboardView: View {
             Spacer()
             if let w = store.all(domains: ["weather"]).first {
                 HStack(spacing: 16) {
-                    Image(systemName: "cloud.sun.fill").font(.largeTitle).foregroundStyle(Theme.mint)
+                    Image(systemName: weatherSymbol(w.state, night: store.entities["sun.sun"]?.state == "below_horizon")).font(.largeTitle).foregroundStyle(Theme.mint)
                     VStack(alignment: .leading) {
                         if let t = w.attributes["temperature"]?.doubleValue {
                             Text("\(Int(t.rounded()))°").font(.title).bold()

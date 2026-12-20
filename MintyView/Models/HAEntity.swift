@@ -124,3 +124,25 @@ struct HAEntity: Identifiable, Decodable, Hashable {
         }
     }
 }
+
+
+/// SF Symbol for a Home Assistant weather condition. `night` swaps the sun for the moon where one exists.
+func weatherSymbol(_ condition: String, night: Bool) -> String {
+    switch condition {
+    case "clear-night": return "moon.stars.fill"
+    case "sunny": return night ? "moon.stars.fill" : "sun.max.fill"
+    case "partlycloudy": return night ? "cloud.moon.fill" : "cloud.sun.fill"
+    case "cloudy": return "cloud.fill"
+    case "fog": return "cloud.fog.fill"
+    case "hail": return "cloud.hail.fill"
+    case "lightning": return "cloud.bolt.fill"
+    case "lightning-rainy": return "cloud.bolt.rain.fill"
+    case "pouring": return "cloud.heavyrain.fill"
+    case "rainy": return "cloud.rain.fill"
+    case "snowy": return "cloud.snow.fill"
+    case "snowy-rainy": return "cloud.sleet.fill"
+    case "windy", "windy-variant": return "wind"
+    case "exceptional": return "exclamationmark.triangle.fill"
+    default: return "cloud.sun.fill"
+    }
+}
