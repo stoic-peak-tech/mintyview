@@ -15,7 +15,10 @@ targets:
     info:
       path: MintyView/Info.plist
       properties:
+        LSApplicationCategoryType: public.app-category.utilities
         CFBundleDisplayName: Minty View
+        CFBundleShortVersionString: $(MARKETING_VERSION)   # added
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)        # added
         UILaunchScreen: {}
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: Connects to your Home Assistant server on the local network.
@@ -26,3 +29,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stoicpeaktech.mintyview
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
         GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0"                           # added
+        CURRENT_PROJECT_VERSION: "1"                       # added
+        CODE_SIGN_STYLE: Automatic                         # added
