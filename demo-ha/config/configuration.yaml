@@ -1,0 +1,16 @@
+homeassistant:
+  name: Demo Home
+  latitude: 40.7128
+  longitude: -74.0060
+  elevation: 10
+  unit_system: us_customary
+  currency: USD
+  country: US
+  time_zone: America/New_York
+
+default_config:
+
+# Home Assistant's built-in fake devices: lights, climate, locks, covers, fans, media players, a camera, weather.
+demo:
+
+scene: !include scenes.yaml

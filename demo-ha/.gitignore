@@ -1,0 +1,4 @@
+# Only the hand-written config is kept. Everything Home Assistant generates (accounts, tokens, database) stays out of git.
+config/*
+!config/configuration.yaml
+!config/scenes.yaml

@@ -1,0 +1,11 @@
+# A throwaway Home Assistant full of fake devices, for screenshots and testing Minty View.
+# It never touches your real home. See README.md.
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: mintyview-demo-ha
+    volumes:
+      - ./config:/config
+    ports:
+      - "8124:8123"   # 8124 on this Mac, so it never clashes with a real Home Assistant
+    restart: unless-stopped

@@ -1,0 +1,64 @@
+- name: Good Morning
+  entities:
+    light.kitchen_lights:
+      state: "on"
+      brightness: 220
+    light.ceiling_lights:
+      state: "on"
+      brightness: 180
+    light.bed_light: "off"
+    cover.kitchen_window: open
+    cover.living_room_window: open
+
+- name: Movie Night
+  entities:
+    light.ceiling_lights: "off"
+    light.kitchen_lights: "off"
+    light.living_room_rgbww_lights:
+      state: "on"
+      brightness: 50
+    light.entrance_color_white_lights: "off"
+    cover.living_room_window: closed
+
+- name: Dinner
+  entities:
+    light.kitchen_lights:
+      state: "on"
+      brightness: 150
+    light.living_room_rgbww_lights:
+      state: "on"
+      brightness: 90
+    light.ceiling_lights: "off"
+
+- name: Relax
+  entities:
+    light.living_room_rgbww_lights:
+      state: "on"
+      brightness: 70
+    light.bed_light:
+      state: "on"
+      brightness: 60
+    light.kitchen_lights: "off"
+
+- name: Good Night
+  entities:
+    light.ceiling_lights: "off"
+    light.kitchen_lights: "off"
+    light.bed_light: "off"
+    light.living_room_rgbww_lights: "off"
+    light.office_rgbw_lights: "off"
+    light.entrance_color_white_lights: "off"
+    lock.front_door: locked
+    lock.kitchen_door: locked
+    cover.living_room_window: closed
+    cover.kitchen_window: closed
+
+- name: Away
+  entities:
+    light.ceiling_lights: "off"
+    light.kitchen_lights: "off"
+    light.bed_light: "off"
+    light.living_room_rgbww_lights: "off"
+    light.office_rgbw_lights: "off"
+    lock.front_door: locked
+    lock.kitchen_door: locked
