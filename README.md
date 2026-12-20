@@ -74,3 +74,6 @@ Setup tests the address and token before saving, and the message says what to ch
 - **Away address:** Settings > Set away address. The app tries your home address first and falls back to the away address (about 8 seconds later) if home can't be reached. Settings shows which one is in use.
 - **Never commit a token:** the Xcode scheme variables `MINTYVIEW_URL` / `MINTYVIEW_TOKEN` (debug builds only) live in `xcuserdata/`, which is git-ignored.
 - **Secret scan before each commit:** run `brew install gitleaks` and `sh scripts/install-hooks.sh` once. The hook then scans staged changes for tokens and blocks the commit if it finds one. Hooks aren't part of the repo, so repeat the install on a new clone.
+
+## License
+MIT. See [LICENSE](LICENSE). The code is free to use, change and share. The name "Minty View" and the app icon are not covered by the license, so please pick your own name and artwork if you publish a modified version.
