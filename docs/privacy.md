@@ -32,7 +32,7 @@ If you install the app through the App Store or TestFlight, Apple may give the d
 Minty View is not directed at children and collects no personal information from anyone.
 
 ## Changes
-If this policy changes, the new version will be posted at this address with a new effective date.
+If this policy changes, the new version will be posted at https://stoicpeaktech.com/mintyview/privacy/ with a new effective date.
 
 ## Contact
-Questions about this policy: open an issue on the project's GitHub page, or email john@stoicpeaktech.com.
+Questions about this policy: open an issue at github.com/stoic-peak-tech/mintyview, or email support@stoicpeaktech.com.

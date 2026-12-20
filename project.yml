@@ -6,6 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: 3964JE95DB
 targets:
   MintyView:
     type: application
@@ -16,6 +17,7 @@ targets:
       properties:
         CFBundleDisplayName: Minty View
         UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: Connects to your Home Assistant server on the local network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
