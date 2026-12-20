@@ -12,7 +12,8 @@ CAT = os.path.join(ROOT, "MintyView", "Assets.xcassets")
 BRAND = os.path.join(CAT, "App Icon & Top Shelf Image.brandassets")
 INFO = {"author": "xcode", "version": 1}
 
-TEAL_DARK = (0.04, 0.24, 0.24)
+TEAL_DARK = (0.02, 0.08, 0.09)
+DEEP = (0.09, 0.30, 0.28)   # muted end of the background; mint stays an accent only
 MINT = (0.30, 0.88, 0.63)
 MINT_LIGHT = (0.70, 1.00, 0.85)
 
@@ -28,12 +29,12 @@ def save(s, path):
 def back(ctx):
     g = cairo.LinearGradient(0, 768, 1280, 0)
     g.add_color_stop_rgb(0, *TEAL_DARK)
-    g.add_color_stop_rgb(1, *MINT)
+    g.add_color_stop_rgb(1, *DEEP)
     ctx.set_source(g); ctx.paint()
 
 def middle(ctx):
     g = cairo.RadialGradient(640, 400, 20, 640, 400, 520)
-    g.add_color_stop_rgba(0, 1, 1, 1, 0.38)
+    g.add_color_stop_rgba(0, 1, 1, 1, 0.20)
     g.add_color_stop_rgba(0.6, 1, 1, 1, 0.08)
     g.add_color_stop_rgba(1, 1, 1, 1, 0.0)
     ctx.set_source(g); ctx.paint()
@@ -75,6 +76,19 @@ def front(ctx, ox=0, oy=0, k=1.0):
     ctx.move_to(608, 551); ctx.line_to(672, 551); ctx.stroke()
     ctx.restore()
 
+def icon_front(ctx):
+    """House + TV, scaled up slightly and lifted, with the app name underneath."""
+    k = 0.9
+    front(ctx, ox=640 - 640 * k, oy=118 - 185 * k, k=k)
+    ctx.select_font_face("Helvetica Neue", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(142)
+    text = "Minty View"
+    ext = ctx.text_extents(text)
+    x = 640 - ext[4] / 2
+    y = 668
+    ctx.move_to(x + 3, y + 5); ctx.set_source_rgba(0.02, 0.18, 0.18, 0.45); ctx.show_text(text)
+    ctx.move_to(x, y); ctx.set_source_rgb(1, 1, 1); ctx.show_text(text)
+
 def layer_png(fn, w, h, path):
     s, ctx = surface(w, h)
     ctx.scale(w / 1280.0, h / 768.0)
@@ -83,17 +97,17 @@ def layer_png(fn, w, h, path):
 def flat_png(w, h, path):
     s, ctx = surface(w, h)
     ctx.scale(w / 1280.0, h / 768.0)
-    back(ctx); middle(ctx); front(ctx); save(s, path)
+    back(ctx); middle(ctx); icon_front(ctx); save(s, path)
 
 def top_shelf(w, h, path):
     s, ctx = surface(w, h)
     g = cairo.LinearGradient(0, h, w, 0)
-    g.add_color_stop_rgb(0, *TEAL_DARK); g.add_color_stop_rgb(1, *MINT)
+    g.add_color_stop_rgb(0, *TEAL_DARK); g.add_color_stop_rgb(1, *DEEP)
     ctx.set_source(g); ctx.paint()
     k = h / 768.0 * 0.82
     cx = w * 0.30
     gl = cairo.RadialGradient(cx, h / 2, 10, cx, h / 2, h * 0.9)
-    gl.add_color_stop_rgba(0, 1, 1, 1, 0.30); gl.add_color_stop_rgba(1, 1, 1, 1, 0)
+    gl.add_color_stop_rgba(0, 1, 1, 1, 0.14); gl.add_color_stop_rgba(1, 1, 1, 1, 0)
     ctx.set_source(gl); ctx.paint()
     front(ctx, ox=cx - 640 * k, oy=h / 2 - 384 * k, k=k)
     ctx.set_source_rgb(1, 1, 1)
@@ -110,7 +124,7 @@ def write_json(path, obj):
 
 def imagestack(name, w, h, scales):
     stack = os.path.join(BRAND, name)
-    layers = [("Front", front), ("Middle", middle), ("Back", back)]
+    layers = [("Front", icon_front), ("Middle", middle), ("Back", back)]
     write_json(os.path.join(stack, "Contents.json"),
                {"layers": [{"filename": f"{n}.imagestacklayer"} for n, _ in layers], "info": INFO})
     for n, fn in layers:
